@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { normalizeProject } from '../src/storage/projectIO';
+import { createEmptyProject, createObject, curveFromPreset } from '../src/scene/factory';
+
+describe('项目数据读写', () => {
+  it('保存再读取后数据保持不变（包含曲线公式、纹理、程序）', () => {
+    const p = createEmptyProject('测试');
+    const box = createObject('box', { faces: { front: 'data:image/png;base64,AAAA' } });
+    box.expressions = [{ id: 'e1', name: '我的表情1', data: 'data:image/png;base64,BBBB' }];
+    box.script = { workspace: { blocks: { blocks: [{ type: 'event_click' }] } } };
+    const curve = createObject('curve', { params: { ...curveFromPreset('helix'), tube: true } });
+    const group = createObject('group');
+    const child = createObject('sphere', { parentId: group.id });
+    p.objects = [box, curve, group, child];
+    const back = normalizeProject(JSON.parse(JSON.stringify(p)));
+    expect(back).toEqual(p);
+  });
+
+  it('修复损坏的数据', () => {
+    const raw = {
+      app: 'shapecraft-3d',
+      version: 1,
+      objects: [
+        { id: 'a', kind: 'box', position: [1, 'x', 3], color: 'red', params: { width: -1 }, faces: { front: 'javascript:alert(1)' } },
+        { id: 'a', kind: 'sphere' }, // 重复 id
+        { id: 'b', kind: 'unknown' }, // 未知类型
+        { id: 'c', kind: 'sphere', parentId: 'nope' }, // 父级不存在
+        { id: 'g1', kind: 'group', parentId: 'g2' },
+        { id: 'g2', kind: 'group', parentId: 'g1' }, // 循环
+        null,
+      ],
+    };
+    const p = normalizeProject(raw);
+    expect(p.objects.map((o) => o.id)).toEqual(['a', 'c', 'g1', 'g2']);
+    expect(p.objects[0].position).toEqual([1, 0, 3]);
+    expect(p.objects[0].color).toMatch(/^#/);
+    expect(p.objects[0].faces?.front).toBeUndefined();
+    expect(p.objects[1].parentId).toBeNull();
+    expect(p.objects.filter((o) => o.kind === 'group').some((o) => o.parentId === null)).toBe(true);
+  });
+
+  it('拒绝不是作品的文件', () => {
+    expect(() => normalizeProject(null)).toThrow();
+    expect(() => normalizeProject({ app: 'other', objects: [] })).toThrow();
+    expect(() => normalizeProject({ app: 'shapecraft-3d', version: 99, objects: [] })).toThrow(/更新版本/);
+  });
+});
