@@ -12,7 +12,15 @@ export type Expr =
   | { k: 'cmp'; op: '=' | '!=' | '<' | '<=' | '>' | '>='; a: Expr; b: Expr }
   | { k: 'logic'; op: 'and' | 'or'; a: Expr; b: Expr }
   | { k: 'not'; a: Expr }
-  | { k: 'random'; a: Expr; b: Expr };
+  | { k: 'random'; a: Expr; b: Expr }
+  /** 某个键是否正按着 */
+  | { k: 'keyDown'; key: string }
+  /** 角色是否碰到其他角色（target：指定的角色 id；没有就是任何角色） */
+  | { k: 'touching'; target?: string }
+  /** 计时器（秒） */
+  | { k: 'timer' }
+  /** 到另一个角色的距离 */
+  | { k: 'distance'; target: string };
 
 export type Stmt =
   | { k: 'forward'; dist: Expr }
@@ -29,12 +37,21 @@ export type Stmt =
   | { k: 'forever'; body: Stmt[] }
   | { k: 'if'; branches: { cond: Expr; body: Stmt[] }[]; otherwise: Stmt[] | null }
   | { k: 'set'; name: string; value: Expr }
-  | { k: 'change'; name: string; delta: Expr };
+  | { k: 'change'; name: string; delta: Expr }
+  | { k: 'broadcast'; name: string }
+  | { k: 'say'; text: string; secs: Expr | null }
+  | { k: 'sound'; name: string }
+  | { k: 'stopAll' }
+  | { k: 'resetTimer' }
+  /** 换舞台背景 */
+  | { k: 'backdrop'; name: string };
 
-export type EventKind = 'run' | 'click';
+export type EventKind = 'run' | 'click' | 'key' | 'message' | 'touch';
 
 export interface Handler {
   event: EventKind;
+  /** 按键名（key 事件）或消息名（message 事件） */
+  arg?: string;
   body: Stmt[];
 }
 
@@ -57,6 +74,31 @@ export const LIMITS = {
   maxDistance: 50,
   /** 同时运行的程序数 */
   maxThreads: 64,
+  /** 说话气泡 / 消息名的最大长度 */
+  maxText: 60,
 };
 
 export const EXPRESSION_ORIGINAL = 'original';
+
+/** 积木下拉框里“任何角色”的值 */
+export const ANY_CHARACTER = '_any';
+
+/** 键盘按键：积木里的值 → 显示名 */
+export const KEY_OPTIONS: [string, string][] = [
+  ['空格', 'space'],
+  ['↑ 上', 'up'],
+  ['↓ 下', 'down'],
+  ['← 左', 'left'],
+  ['→ 右', 'right'],
+  ['W', 'w'],
+  ['A', 'a'],
+  ['S', 's'],
+  ['D', 'd'],
+  ['任意键', 'any'],
+];
+
+/** 把浏览器的 KeyboardEvent.key 统一成积木里的按键名 */
+export function normalizeKey(key: string): string {
+  const map: Record<string, string> = { ' ': 'space', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+  return map[key] ?? key.toLowerCase();
+}

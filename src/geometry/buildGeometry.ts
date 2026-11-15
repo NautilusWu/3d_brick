@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GeometryParams, Vec3 } from '../types/scene';
+import { LOW_POLY_MAX, MIN_SEGMENTS, SMOOTH_SEGMENTS } from '../types/scene';
 import { sampleCurve } from './curves';
 
 const v3 = (p: Vec3) => new THREE.Vector3(p[0], p[1], p[2]);
@@ -28,6 +29,42 @@ export function buildPolylineGeometry(points: Vec3[], thickness: number, closed:
   return merged ?? new THREE.SphereGeometry(r, 12, 8);
 }
 
+/**
+ * 重新计算圆柱/圆锥上下底面的 UV，让底面画布“摆正”：
+ * - 顶面：从上往下看、正面(+Z)朝向自己时，画布的上方在后面，右边在右边
+ * - 底面：把物体往后翻、从下往上看底面时，画布的上方朝向正面
+ * three.js 自带的底面 UV 是旋转过的，孩子在画布上画的字会歪。
+ */
+export function remapCapUVs(geometry: THREE.BufferGeometry, radiusTop: number, radiusBottom: number) {
+  const index = geometry.index;
+  const pos = geometry.getAttribute('position');
+  const uv = geometry.getAttribute('uv');
+  if (!index || !pos || !uv) return;
+  for (const g of geometry.groups) {
+    if (g.materialIndex !== 1 && g.materialIndex !== 2) continue;
+    const top = g.materialIndex === 1;
+    const r = Math.max(1e-6, top ? radiusTop : radiusBottom);
+    for (let i = g.start; i < g.start + g.count; i++) {
+      const vi = index.getX(i);
+      const x = pos.getX(vi);
+      const z = pos.getZ(vi);
+      uv.setXY(vi, 0.5 + x / (2 * r), top ? 0.5 - z / (2 * r) : 0.5 + z / (2 * r));
+    }
+  }
+  uv.needsUpdate = true;
+}
+
+/** 边数：没写就是平滑的 48 边，限制在 3~64 */
+export function segmentsOf(params: { segments?: number }): number {
+  const n = params.segments;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.max(MIN_SEGMENTS, Math.min(64, Math.round(n))) : SMOOTH_SEGMENTS;
+}
+
+/** 低多边形：用平面着色，能看见一块块的面 */
+export function isLowPoly(params: GeometryParams): boolean {
+  return (params.kind === 'sphere' || params.kind === 'cylinder' || params.kind === 'cone') && segmentsOf(params) <= LOW_POLY_MAX;
+}
+
 export interface BuiltGeometry {
   geometry: THREE.BufferGeometry | null;
   /** 细线模式的曲线：直接画线 */
@@ -40,13 +77,22 @@ export function buildGeometry(params: GeometryParams): BuiltGeometry {
     case 'box':
       return { geometry: new THREE.BoxGeometry(params.width, params.height, params.depth) };
     case 'sphere':
-      return { geometry: new THREE.SphereGeometry(params.radius, 40, 28) };
-    case 'cylinder':
-      return {
-        geometry: new THREE.CylinderGeometry(params.radiusTop, params.radiusBottom, params.height, 40),
-      };
-    case 'cone':
-      return { geometry: new THREE.ConeGeometry(params.radius, params.height, 40) };
+      // phiStart = -π/2：纹理的水平中心正好落在 +Z（正面）
+      {
+        const n = segmentsOf(params);
+        return { geometry: new THREE.SphereGeometry(params.radius, n, Math.max(2, Math.round((n * 2) / 3)), -Math.PI / 2) };
+      }
+    case 'cylinder': {
+      // thetaStart = -π：侧面纹理的中心朝向 +Z（正面）
+      const g = new THREE.CylinderGeometry(params.radiusTop, params.radiusBottom, params.height, segmentsOf(params), 1, false, -Math.PI);
+      remapCapUVs(g, params.radiusTop, params.radiusBottom);
+      return { geometry: g };
+    }
+    case 'cone': {
+      const g = new THREE.ConeGeometry(params.radius, params.height, segmentsOf(params), 1, false, -Math.PI);
+      remapCapUVs(g, 0, params.radius);
+      return { geometry: g };
+    }
     case 'line':
       return { geometry: buildPolylineGeometry([params.start, params.end], params.thickness, false) };
     case 'polyline':

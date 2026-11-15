@@ -1,5 +1,5 @@
 import type { Expr, Handler, Program, Stmt } from '../runtime/program';
-import { LIMITS } from '../runtime/program';
+import { ANY_CHARACTER, LIMITS } from '../runtime/program';
 
 /**
  * 把 Blockly 序列化后的 JSON（Blockly.serialization.workspaces.save）
@@ -52,6 +52,12 @@ function inputBlock(b: BlockJson, name: string): BlockJson | undefined {
   return inp?.block ?? inp?.shadow;
 }
 
+/** 文字字段：限制长度，去掉首尾空格 */
+function text(v: unknown, fallback: string): string {
+  const t = typeof v === 'string' ? v.trim().slice(0, LIMITS.maxText) : '';
+  return t || fallback;
+}
+
 function num(v: unknown, fallback = 0): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
@@ -86,6 +92,16 @@ function compileExpr(b: BlockJson | undefined, ctx: CompileContext, fallback: nu
       };
     case 'logic_negate':
       return { k: 'not', a: compileExpr(inputBlock(b, 'BOOL'), ctx, false) };
+    case 'sensing_key':
+      return { k: 'keyDown', key: String(b.fields?.KEY ?? 'space') };
+    case 'sensing_touching': {
+      const t = b.fields?.TARGET;
+      return typeof t === 'string' && t && t !== ANY_CHARACTER ? { k: 'touching', target: t.slice(0, 80) } : { k: 'touching' };
+    }
+    case 'sensing_timer':
+      return { k: 'timer' };
+    case 'sensing_distance':
+      return { k: 'distance', target: String(b.fields?.TARGET ?? '').slice(0, 80) };
     case 'math_random_int':
       return { k: 'random', a: compileExpr(inputBlock(b, 'FROM'), ctx, 1), b: compileExpr(inputBlock(b, 'TO'), ctx, 10) };
     default:
@@ -126,6 +142,20 @@ function compileStmt(b: BlockJson, ctx: CompileContext): Stmt | null {
       return { k: 'repeat', times: E('TIMES', 10), body: body('DO') };
     case 'control_forever':
       return { k: 'forever', body: body('DO') };
+    case 'event_broadcast':
+      return { k: 'broadcast', name: text(b.fields?.MSG, '开始') };
+    case 'looks_say':
+      return { k: 'say', text: text(b.fields?.TEXT, ''), secs: null };
+    case 'looks_say_for':
+      return { k: 'say', text: text(b.fields?.TEXT, ''), secs: E('SECS', 2) };
+    case 'sound_play':
+      return { k: 'sound', name: String(b.fields?.SOUND ?? 'pop') };
+    case 'control_stop':
+      return { k: 'stopAll' };
+    case 'sensing_reset_timer':
+      return { k: 'resetTimer' };
+    case 'looks_backdrop':
+      return { k: 'backdrop', name: text(b.fields?.BACKDROP, 'sky') };
     case 'control_if':
       return { k: 'if', branches: [{ cond: E('COND', false), body: body('DO') }], otherwise: null };
     case 'control_if_else':
@@ -166,6 +196,9 @@ function compileChain(first: BlockJson | undefined, ctx: CompileContext): Stmt[]
 export const EVENT_BLOCKS: Record<string, Handler['event']> = {
   event_run: 'run',
   event_click: 'click',
+  event_key: 'key',
+  event_message: 'message',
+  event_touch: 'touch',
 };
 
 export function compileWorkspace(json: unknown): Program {
@@ -177,7 +210,10 @@ export function compileWorkspace(json: unknown): Program {
     const event = EVENT_BLOCKS[top.type];
     if (!event) continue; // 没有接在“当…”下面的积木不运行
     if (top.enabled === false) continue;
-    handlers.push({ event, body: compileChain(top.next?.block, ctx) });
+    const handler: Handler = { event, body: compileChain(top.next?.block, ctx) };
+    if (event === 'key') handler.arg = String(top.fields?.KEY ?? 'space');
+    if (event === 'message') handler.arg = text(top.fields?.MSG, '开始');
+    handlers.push(handler);
   }
   return { handlers, variables: [...ctx.usedVars], warnings: [...new Set(ctx.warnings)] };
 }

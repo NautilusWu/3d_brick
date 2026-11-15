@@ -8,7 +8,7 @@ import type {
   SceneObject,
   Vec3,
 } from '../types/scene';
-import { PROJECT_VERSION } from '../types/scene';
+import { isPaintable, PROJECT_VERSION } from '../types/scene';
 
 export const MAX_OBJECTS = 200;
 
@@ -117,7 +117,7 @@ export function createObject(
     material: opts.material ?? { roughness: 0.55, metalness: 0.05, opacity: 1 },
     visible: opts.visible ?? true,
     parentId: opts.parentId ?? null,
-    faces: kind === 'box' ? (opts.faces ?? {}) : undefined,
+    faces: isPaintable(kind) ? (opts.faces ?? {}) : undefined,
     expressions: kind === 'box' ? (opts.expressions ?? []) : undefined,
     script: opts.script ?? null,
   };

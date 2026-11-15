@@ -1,0 +1,145 @@
+import type { SceneObject } from '../types/scene';
+import { commit, findFreeSpot, getState, store, toast, topLevelSelection } from '../scene/store';
+import { descendantIds, MAX_OBJECTS } from '../scene/factory';
+import { disposeObjectTextures } from '../texture/faceTextures';
+import {
+  instantiateTemplate,
+  loadTemplate,
+  rootOfTemplate,
+  saveTemplate,
+  templateFromSelection,
+  templateRadius,
+  type Template,
+} from './template';
+
+/**
+ * 模板相关的操作（会修改场景，都可以撤销）。
+ * 放入模板时只添加新物体，不会覆盖或改动场景里已有的物体。
+ */
+
+function tooMany(extra: number): boolean {
+  const n = getState().project.objects.length;
+  if (n + extra > MAX_OBJECTS) {
+    toast(`物体太多啦：这个模板有 ${extra} 个零件，场景最多 ${MAX_OBJECTS} 个（现在有 ${n} 个）`, 'error');
+    return true;
+  }
+  return false;
+}
+
+/** 把模板放进场景（自动找一块空地），返回新的根物体 id */
+export function insertTemplate(t: Template): string | null {
+  if (getState().runState !== 'idle') {
+    toast('程序运行中，先点“重置”再添加哦', 'info');
+    return null;
+  }
+  if (tooMany(t.objects.length)) return null;
+  const spot = findFreeSpot(getState().project.objects, templateRadius(t));
+  const objects = instantiateTemplate(t, spot);
+  const rootId = objects.find((o) => !o.parentId)!.id;
+  commit((p) => ({ ...p, objects: [...p.objects, ...objects] }));
+  store.set({ selectedIds: [rootId], mode: 'build' });
+  toast(`放进了“${t.name}”（${objects.length} 个零件）。第一次点选中整体，再点进入零件`, 'success');
+  return rootId;
+}
+
+/**
+ * 用模板替换选中的零件：新零件放在原来的位置、朝向和所在组合里，原来的零件被删除。
+ */
+export function replaceSelectedWith(t: Template): string | null {
+  const s = getState();
+  if (s.selectedIds.length !== 1) {
+    toast('先选中一个要被替换的零件', 'info');
+    return null;
+  }
+  const target = s.project.objects.find((o) => o.id === s.selectedIds[0]);
+  if (!target) return null;
+  const removed = new Set([target.id, ...descendantIds(s.project.objects, target.id)]);
+  if (tooMany(t.objects.length - removed.size)) return null;
+  const fresh = instantiateTemplate(t);
+  const root = fresh.find((o) => !o.parentId)!;
+  root.parentId = target.parentId;
+  root.position = [...target.position];
+  root.rotation = [...target.rotation];
+  commit((p) => {
+    const index = p.objects.findIndex((o) => o.id === target.id);
+    const kept = p.objects.filter((o) => !removed.has(o.id));
+    const at = Math.min(index, kept.length);
+    return { ...p, objects: [...kept.slice(0, at), ...fresh, ...kept.slice(at)] };
+  });
+  removed.forEach(disposeObjectTextures);
+  store.set({ selectedIds: [root.id] });
+  toast(`把“${target.name}”换成了“${t.name}”`, 'success');
+  return root.id;
+}
+
+/** 把选中的物体保存为“我的模板” */
+export function saveSelectionAsTemplate(name: string, emoji = '⭐'): Template | null {
+  const s = getState();
+  if (!s.selectedIds.length) {
+    toast('先选中要保存的物体（可以按住 Shift 多选）', 'info');
+    return null;
+  }
+  try {
+    const t = templateFromSelection(s.project.objects, s.selectedIds, name.trim() || '我的模板', emoji);
+    const err = saveTemplate(t);
+    if (err) {
+      toast(err, 'error');
+      return null;
+    }
+    toast(`保存成模板“${t.name}”啦！在“📚 模板库 → 我的模板”里可以找到`, 'success');
+    return t;
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), 'error');
+    return null;
+  }
+}
+
+/** 编辑“我的模板”：放进场景，改好以后点“更新模板”覆盖保存 */
+export function editMyTemplate(id: string) {
+  try {
+    const t = loadTemplate(id);
+    const rootId = insertTemplate(t);
+    if (rootId) {
+      store.set({ editingTemplate: { templateId: id, rootId }, showTemplates: false });
+      toast(`正在编辑模板“${t.name}”：改好后在右边点“💾 更新模板”`, 'info');
+    }
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), 'error');
+  }
+}
+
+/** 把正在编辑的模板用场景里的新样子覆盖保存 */
+export function updateEditingTemplate(): boolean {
+  const s = getState();
+  const edit = s.editingTemplate;
+  if (!edit) return false;
+  const root = s.project.objects.find((o) => o.id === edit.rootId);
+  if (!root) {
+    toast('场景里找不到正在编辑的模板了（可能被删除了）', 'error');
+    store.set({ editingTemplate: null });
+    return false;
+  }
+  try {
+    const old = loadTemplate(edit.templateId);
+    const fresh = templateFromSelection(s.project.objects, [root.id], old.name, old.emoji);
+    const err = saveTemplate({ ...fresh, id: old.id, createdAt: old.createdAt });
+    if (err) {
+      toast(err, 'error');
+      return false;
+    }
+    toast(`模板“${old.name}”更新好了`, 'success');
+    return true;
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), 'error');
+    return false;
+  }
+}
+
+/** 选中的物体是不是正在编辑的模板 */
+export function isEditingRoot(objects: SceneObject[], selectedIds: string[], edit: { rootId: string } | null): boolean {
+  if (!edit || selectedIds.length !== 1) return false;
+  const tops = topLevelSelection(objects, selectedIds);
+  return tops[0] === edit.rootId;
+}
+
+export { rootOfTemplate };

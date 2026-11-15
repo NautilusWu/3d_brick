@@ -15,6 +15,8 @@ export interface Override {
   color?: string;
   visible?: boolean;
   expression?: string;
+  /** 说话气泡里的文字 */
+  say?: string;
 }
 
 export interface RuntimeHost {
@@ -25,6 +27,13 @@ export interface RuntimeHost {
   onError(message: string): void;
   /** 找到角色身上用于显示表情的方块 id */
   findFaceBox(ownerId: string): string | undefined;
+  /** 某个键是否按着（'any' 表示任意键） */
+  isKeyDown?(key: string): boolean;
+  /** 角色是否碰到了其他角色（targetId：只看是否碰到这个角色） */
+  isTouching?(ownerId: string, targetId?: string): boolean;
+  playSound?(name: string): void;
+  /** “停止全部”积木被执行 */
+  onStopAll?(): void;
 }
 
 class Halt extends Error {}
@@ -49,6 +58,10 @@ export class Runtime {
   private generation = 0;
   private steps = 0;
   private threadCount = 0;
+  private sayToken = 0;
+  private timerStart = 0;
+  /** 程序换的舞台背景（undefined = 用作品自己的背景） */
+  backdrop: string | undefined;
 
   constructor(private host: RuntimeHost) {}
 
@@ -65,6 +78,8 @@ export class Runtime {
     this.programs = programs;
     this.ownerVars.clear();
     this.steps = 0;
+    this.timerStart = this.host.now();
+    this.backdrop = undefined;
     this.active = true;
   }
 
@@ -78,12 +93,19 @@ export class Runtime {
   reset() {
     this.halt();
     this.overrides.clear();
+    this.backdrop = undefined;
     this.active = false;
     this.host.onVisualChange();
   }
 
   hasHandler(ownerId: string, event: EventKind): boolean {
     return !!this.programs.get(ownerId)?.handlers.some((h) => h.event === event);
+  }
+
+  /** 有没有角色在等这个事件（例如有没有“当按下…键”） */
+  hasAnyHandler(event: EventKind): boolean {
+    for (const p of this.programs.values()) if (p.handlers.some((h) => h.event === event)) return true;
+    return false;
   }
 
   /** 沿父级查找第一个有对应事件的角色 */
@@ -97,8 +119,11 @@ export class Runtime {
     return undefined;
   }
 
-  /** 触发事件。返回启动的程序数量 */
-  fire(event: EventKind, objectId?: string): number {
+  /**
+   * 触发事件。返回启动的程序数量。
+   * objectId：只触发这个物体（或它所属角色）的程序；arg：按键名或消息名。
+   */
+  fire(event: EventKind, objectId?: string, arg?: string): number {
     if (!this.active) return 0;
     const owners = objectId
       ? [this.findHandlerOwner(objectId, event)].filter((x): x is string => !!x)
@@ -109,6 +134,8 @@ export class Runtime {
       if (!program || !this.objects.has(ownerId)) continue;
       program.handlers.forEach((h, i) => {
         if (h.event !== event) return;
+        if (event === 'key' && h.arg !== 'any' && h.arg !== arg) return;
+        if (event === 'message' && h.arg !== arg) return;
         const key = `${ownerId}:${i}`;
         if (this.running.has(key)) return; // 同一段程序正在跑，不重复启动
         if (this.threadCount >= LIMITS.maxThreads) return;
@@ -150,6 +177,11 @@ export class Runtime {
       this.overrides.set(id, o);
     }
     return o;
+  }
+
+  /** 当前位置（不创建覆盖层） */
+  positionOf(id: string): Vec3 {
+    return this.overrides.get(id)?.position ?? this.objects.get(id)?.position ?? [0, 0, 0];
   }
 
   private check(ctx: ThreadCtx) {
@@ -226,6 +258,18 @@ export class Runtime {
       }
       case 'not':
         return this.evalExpr(e.a, ctx) !== 0 ? 0 : 1;
+      case 'keyDown':
+        return this.host.isKeyDown?.(e.key) ? 1 : 0;
+      case 'touching':
+        return this.host.isTouching?.(ctx.ownerId, e.target) ? 1 : 0;
+      case 'timer':
+        return Math.round((this.host.now() - this.timerStart) / 10) / 100;
+      case 'distance': {
+        if (!this.objects.has(e.target)) return 0;
+        const a = this.positionOf(ctx.ownerId);
+        const b = this.positionOf(e.target);
+        return Math.round(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 100) / 100;
+      }
       case 'random': {
         let lo = Math.round(this.evalExpr(e.a, ctx));
         let hi = Math.round(this.evalExpr(e.b, ctx));
@@ -375,6 +419,42 @@ export class Runtime {
       }
       case 'set':
         ctx.vars.set(s.name, this.evalExpr(s.value, ctx));
+        break;
+      case 'broadcast':
+        // 广播后自己继续往下执行（和 Scratch 一样）；先让一帧，避免无限互相广播卡住
+        this.fire('message', undefined, s.name);
+        await this.host.frame();
+        this.check(ctx);
+        break;
+      case 'say': {
+        const o = this.ov(id);
+        const token = ++this.sayToken;
+        o.say = s.text || undefined;
+        this.host.onVisualChange();
+        if (s.secs) {
+          const secs = clamp(this.evalExpr(s.secs, ctx), 0, LIMITS.maxWait);
+          await this.tween(ctx, secs, () => {});
+          // 期间没有说别的话，才把气泡收起来
+          if (this.sayToken === token || o.say === s.text) {
+            o.say = undefined;
+            this.host.onVisualChange();
+          }
+        }
+        break;
+      }
+      case 'sound':
+        this.host.playSound?.(s.name);
+        break;
+      case 'stopAll':
+        this.halt();
+        this.host.onStopAll?.();
+        throw new Halt();
+      case 'resetTimer':
+        this.timerStart = this.host.now();
+        break;
+      case 'backdrop':
+        this.backdrop = s.name;
+        this.host.onVisualChange();
         break;
       case 'change':
         ctx.vars.set(s.name, (ctx.vars.get(s.name) ?? 0) + this.evalExpr(s.delta, ctx));

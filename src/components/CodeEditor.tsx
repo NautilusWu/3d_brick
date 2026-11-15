@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as Blockly from 'blockly/core';
-import { registerBlocks, setCustomExpressionProvider, shapecraftTheme, TOOLBOX } from '../blocks/blockDefs';
+import { registerBlocks, setCharacterProvider, setCustomExpressionProvider, shapecraftTheme, TOOLBOX } from '../blocks/blockDefs';
 import { compileWorkspace } from '../blocks/compiler';
 import { findFaceBox, KIND_EMOJI } from '../scene/factory';
 import { getState, store, updateObject, useStore } from '../scene/store';
@@ -122,6 +122,11 @@ export function CodeWorkspace() {
       const box = findFaceBox(getState().project.objects, targetId);
       return (box?.expressions ?? []).map((e) => ({ id: e.id, name: e.name }));
     });
+    setCharacterProvider(() =>
+      getState()
+        .project.objects.filter((o) => !o.parentId && o.id !== targetId)
+        .map((o) => ({ id: o.id, name: o.name })),
+    );
   }, [targetId]);
 
   // 保存修改

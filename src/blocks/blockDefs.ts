@@ -2,7 +2,9 @@ import * as Blockly from 'blockly/core';
 import 'blockly/blocks';
 import * as ZhHans from 'blockly/msg/zh-hans';
 import { EXPRESSIONS } from '../texture/stickers';
-import { EXPRESSION_ORIGINAL } from '../runtime/program';
+import { ANY_CHARACTER, EXPRESSION_ORIGINAL, KEY_OPTIONS, LIMITS } from '../runtime/program';
+import { BACKDROPS } from '../scene/stage';
+import { SOUNDS } from '../runtime/sound';
 
 /**
  * 自定义积木（儿童友好的中文积木）。
@@ -17,7 +19,11 @@ export const COLORS = {
   control: '#ffab19',
   math: '#59c059',
   variable: '#ff8c1a',
+  sound: '#cf63cf',
+  sensing: '#5cb1d6',
 };
+
+const textField = (name: string, text: string) => ({ type: 'field_input', name, text, spellcheck: false });
 
 export const BLOCK_COLOR_OPTIONS: [string, string][] = [
   ['🔴 红色', '#ff6b6b'],
@@ -44,6 +50,21 @@ function expressionOptions(): [string, string][] {
   return opts;
 }
 
+/** 外部提供：场景里的其他角色（由编程面板设置，不包含正在编程的角色自己） */
+let characterProvider: () => { id: string; name: string }[] = () => [];
+export function setCharacterProvider(fn: () => { id: string; name: string }[]) {
+  characterProvider = fn;
+}
+
+function characterOptions(withAny: boolean): () => [string, string][] {
+  return () => {
+    const opts: [string, string][] = withAny ? [['任何角色', ANY_CHARACTER]] : [];
+    for (const c of characterProvider()) opts.push([c.name || '角色', c.id]);
+    if (!opts.length) opts.push(['（没有其他角色）', '_none']);
+    return opts;
+  };
+}
+
 let registered = false;
 
 export function registerBlocks() {
@@ -65,6 +86,100 @@ export function registerBlocks() {
       nextStatement: null,
       style: 'event_blocks',
       tooltip: '试玩时点击这个角色，就执行下面的积木',
+    },
+    {
+      type: 'event_key',
+      message0: '当按下 %1 键 ⌨️',
+      args0: [{ type: 'field_dropdown', name: 'KEY', options: KEY_OPTIONS }],
+      nextStatement: null,
+      style: 'event_blocks',
+      tooltip: '试玩时按下这个键，就执行下面的积木（按住会一直触发）',
+    },
+    {
+      type: 'event_message',
+      message0: '当收到消息 📨 %1',
+      args0: [textField('MSG', '开始')],
+      nextStatement: null,
+      style: 'event_blocks',
+      tooltip: '任何角色“广播消息”时，名字一样就会执行下面的积木',
+    },
+    {
+      type: 'event_touch',
+      message0: '当碰到其他角色 💥',
+      nextStatement: null,
+      style: 'event_blocks',
+      tooltip: '这个角色和别的角色撞到一起的那一刻执行',
+    },
+    {
+      type: 'event_broadcast',
+      message0: '广播消息 📣 %1',
+      args0: [textField('MSG', '开始')],
+      previousStatement: null,
+      nextStatement: null,
+      style: 'event_blocks',
+      tooltip: '给所有角色发一个消息，收到这个消息的积木会开始执行',
+    },
+    {
+      type: 'looks_say',
+      message0: '说 💬 %1',
+      args0: [textField('TEXT', '你好！')],
+      previousStatement: null,
+      nextStatement: null,
+      style: 'looks_blocks',
+      tooltip: `在角色头顶显示说话气泡（最多 ${LIMITS.maxText} 个字）。说空白可以收起气泡`,
+    },
+    {
+      type: 'looks_say_for',
+      message0: '说 💬 %1 持续 %2 秒',
+      args0: [textField('TEXT', '你好！'), { type: 'input_value', name: 'SECS', check: 'Number' }],
+      previousStatement: null,
+      nextStatement: null,
+      style: 'looks_blocks',
+    },
+    {
+      type: 'sound_play',
+      message0: '播放声音 %1',
+      args0: [{ type: 'field_dropdown', name: 'SOUND', options: SOUNDS.map((x) => [x.label, x.id]) }],
+      previousStatement: null,
+      nextStatement: null,
+      style: 'sound_blocks',
+    },
+    {
+      type: 'sensing_key',
+      message0: '按下 %1 键？',
+      args0: [{ type: 'field_dropdown', name: 'KEY', options: KEY_OPTIONS }],
+      output: 'Boolean',
+      style: 'sensing_blocks',
+    },
+    {
+      type: 'sensing_timer',
+      message0: '⏱️ 计时器',
+      output: 'Number',
+      style: 'sensing_blocks',
+      tooltip: '从点击运行（或计时器归零）开始过了多少秒',
+    },
+    {
+      type: 'sensing_reset_timer',
+      message0: '⏱️ 计时器归零',
+      previousStatement: null,
+      nextStatement: null,
+      style: 'sensing_blocks',
+    },
+    {
+      type: 'looks_backdrop',
+      message0: '把舞台换成 %1',
+      args0: [{ type: 'field_dropdown', name: 'BACKDROP', options: BACKDROPS.map((b) => [`${b.emoji} ${b.label}`, b.id]) }],
+      previousStatement: null,
+      nextStatement: null,
+      style: 'looks_blocks',
+      tooltip: '换一个舞台背景（点“重置”会变回原来的背景）',
+    },
+    {
+      type: 'control_stop',
+      message0: '停止全部 ⛔',
+      previousStatement: null,
+      style: 'control_blocks',
+      tooltip: '停止所有角色的程序',
     },
     {
       type: 'motion_forward',
@@ -195,6 +310,30 @@ export function registerBlocks() {
     },
   ]);
 
+  // 角色下拉菜单需要动态选项（场景里的其他角色）
+  Blockly.Blocks['sensing_touching'] = {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('碰到')
+        .appendField(new Blockly.FieldDropdown(characterOptions(true)), 'TARGET')
+        .appendField('？');
+      this.setOutput(true, 'Boolean');
+      this.setStyle('sensing_blocks');
+      this.setTooltip('这个角色有没有碰到别的角色');
+    },
+  };
+  Blockly.Blocks['sensing_distance'] = {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('到')
+        .appendField(new Blockly.FieldDropdown(characterOptions(false)), 'TARGET')
+        .appendField('的距离');
+      this.setOutput(true, 'Number');
+      this.setStyle('sensing_blocks');
+      this.setTooltip('两个角色中心之间的距离（格）');
+    },
+  };
+
   // 表情下拉菜单需要动态选项（包含孩子自己画的表情）
   Blockly.Blocks['looks_expression'] = {
     init(this: Blockly.Block) {
@@ -224,6 +363,8 @@ export const shapecraftTheme = () =>
       math_blocks: { colourPrimary: COLORS.math, colourSecondary: '#8cd98c', colourTertiary: '#389438' },
       variable_blocks: { colourPrimary: COLORS.variable, colourSecondary: '#ffad66', colourTertiary: '#db6e00' },
       loop_blocks: { colourPrimary: COLORS.control, colourSecondary: '#ffc266', colourTertiary: '#cf8b17' },
+      sound_blocks: { colourPrimary: COLORS.sound, colourSecondary: '#e39fe3', colourTertiary: '#a63fa6' },
+      sensing_blocks: { colourPrimary: COLORS.sensing, colourSecondary: '#8fd0ea', colourTertiary: '#2e8eb8' },
     },
     categoryStyles: {
       event_category: { colour: COLORS.event },
@@ -232,6 +373,8 @@ export const shapecraftTheme = () =>
       control_category: { colour: COLORS.control },
       math_category: { colour: COLORS.math },
       variable_category: { colour: COLORS.variable },
+      sound_category: { colour: COLORS.sound },
+      sensing_category: { colour: COLORS.sensing },
     },
     componentStyles: {
       workspaceBackgroundColour: '#f7f9ff',
@@ -255,6 +398,10 @@ export const TOOLBOX = {
       contents: [
         { kind: 'block', type: 'event_run' },
         { kind: 'block', type: 'event_click' },
+        { kind: 'block', type: 'event_key' },
+        { kind: 'block', type: 'event_touch' },
+        { kind: 'block', type: 'event_message' },
+        { kind: 'block', type: 'event_broadcast' },
       ],
     },
     {
@@ -275,10 +422,13 @@ export const TOOLBOX = {
       categorystyle: 'looks_category',
       contents: [
         { kind: 'block', type: 'looks_expression' },
+        { kind: 'block', type: 'looks_say_for', inputs: { SECS: num(2) } },
+        { kind: 'block', type: 'looks_say' },
         { kind: 'block', type: 'looks_color' },
         { kind: 'block', type: 'looks_size', inputs: { SIZE: num(150) } },
         { kind: 'block', type: 'looks_show' },
         { kind: 'block', type: 'looks_hide' },
+        { kind: 'block', type: 'looks_backdrop' },
       ],
     },
     {
@@ -291,6 +441,25 @@ export const TOOLBOX = {
         { kind: 'block', type: 'control_forever' },
         { kind: 'block', type: 'control_if' },
         { kind: 'block', type: 'control_if_else' },
+        { kind: 'block', type: 'control_stop' },
+      ],
+    },
+    {
+      kind: 'category',
+      name: '声音',
+      categorystyle: 'sound_category',
+      contents: [{ kind: 'block', type: 'sound_play' }],
+    },
+    {
+      kind: 'category',
+      name: '侦测',
+      categorystyle: 'sensing_category',
+      contents: [
+        { kind: 'block', type: 'sensing_key' },
+        { kind: 'block', type: 'sensing_touching' },
+        { kind: 'block', type: 'sensing_distance' },
+        { kind: 'block', type: 'sensing_timer' },
+        { kind: 'block', type: 'sensing_reset_timer' },
       ],
     },
     {

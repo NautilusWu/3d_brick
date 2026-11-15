@@ -12,6 +12,9 @@ import {
 } from '../storage/projectIO';
 import { resetProject, restartProject, runProject, stopProject } from '../runtime/controller';
 import { saveNow } from './TopBar';
+import { exportGLB, exportSTL, STL_MM_PER_UNIT } from '../storage/exportModel';
+import { isMuted, setMuted } from '../runtime/sound';
+import { Toggle } from '../ui/fields';
 
 export function ToastView() {
   const t = useStore((s) => s.toast);
@@ -23,7 +26,7 @@ export function ToastView() {
   );
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -106,6 +109,36 @@ export function OpenDialog() {
         </button>
         <button type="button" className="act-btn" onClick={() => fileRef.current?.click()}>
           ⬆️ 从文件导入
+        </button>
+        <button
+          type="button"
+          className="act-btn"
+          title="带颜色和绘画，可以用其他 3D 软件打开"
+          onClick={async () => {
+            try {
+              const n = await exportGLB(project);
+              toast(`导出了 ${n} 个立体零件（.glb）`, 'success');
+            } catch (err) {
+              toast(`导出失败：${err instanceof Error ? err.message : err}`, 'error');
+            }
+          }}
+        >
+          🧊 导出 3D 模型（.glb）
+        </button>
+        <button
+          type="button"
+          className="act-btn"
+          title={`用于 3D 打印：1 格 = ${STL_MM_PER_UNIT} 毫米，Z 轴朝上`}
+          onClick={() => {
+            try {
+              const n = exportSTL(project);
+              toast(`导出了 ${n} 个零件（.stl），1 格 = ${STL_MM_PER_UNIT} 毫米`, 'success');
+            } catch (err) {
+              toast(`导出失败：${err instanceof Error ? err.message : err}`, 'error');
+            }
+          }}
+        >
+          🖨️ 导出 3D 打印（.stl）
         </button>
         <input
           ref={fileRef}
@@ -217,12 +250,12 @@ export function GuideCard() {
 
 export function PlayPanel() {
   const runState = useStore((s) => s.runState);
+  const [muted, setMutedState] = useState(isMuted());
   return (
     <div className="side-panel play-panel">
       <div className="play-status">
         <div className="big-emoji">{runState === 'running' ? '🏃' : runState === 'stopped' ? '⏸️' : '🎮'}</div>
         <b>{runState === 'running' ? '程序运行中…' : runState === 'stopped' ? '已停止' : '准备好了吗？'}</b>
-        <p className="hint">点击场景里的角色，触发“当角色被点击”的积木。</p>
       </div>
       <button type="button" className="big-play" onClick={() => (runState === 'idle' ? runProject() : restartProject())}>
         {runState === 'idle' ? '▶ 开始' : '🔁 重新开始'}
@@ -233,6 +266,28 @@ export function PlayPanel() {
       <button type="button" className="act-btn wide" disabled={runState === 'idle'} onClick={resetProject}>
         ⟲ 恢复到运行前
       </button>
+      <Toggle
+        checked={!muted}
+        onChange={(v) => {
+          setMuted(!v);
+          setMutedState(!v);
+        }}
+        label="🔊 播放声音"
+      />
+      <div className="panel-section">
+        <div className="section-title">🕹️ 怎么玩</div>
+        <ul className="howto">
+          <li>
+            <b>点击</b>角色 → “当角色被点击”
+          </li>
+          <li>
+            按<b>键盘</b> → “当按下…键”
+          </li>
+          <li>
+            角色<b>撞到一起</b> → “当碰到其他角色”
+          </li>
+        </ul>
+      </div>
     </div>
   );
 }

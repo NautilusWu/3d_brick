@@ -5,6 +5,7 @@ import {
   duplicateSelected,
   groupSelected,
   select,
+  setBackdrop,
   store,
   ungroupSelected,
   useStore,
@@ -12,6 +13,7 @@ import {
 import { KIND_EMOJI, KIND_LABELS } from '../scene/factory';
 import { Section, Toggle } from '../ui/fields';
 import { resetCamera } from './Viewport';
+import { BACKDROPS, DEFAULT_BACKDROP } from '../scene/stage';
 
 const SHAPES: { kind: ObjectKind; tip: string }[] = [
   { kind: 'box', tip: '立方体 / 长方体，可以在每个面上画画' },
@@ -37,7 +39,7 @@ function TreeItem({ obj, all, depth, selected }: { obj: SceneObject; all: SceneO
         <span className="tree-emoji">{KIND_EMOJI[obj.kind]}</span>
         <span className="tree-name">{obj.name}</span>
         {obj.script?.workspace ? <span className="tree-badge" title="有程序">🧩</span> : null}
-        {obj.kind === 'box' && obj.faces && Object.values(obj.faces).some(Boolean) ? (
+        {obj.faces && Object.values(obj.faces).some(Boolean) ? (
           <span className="tree-badge" title="画过画">🎨</span>
         ) : null}
       </button>
@@ -62,6 +64,28 @@ export function ObjectTree() {
   );
 }
 
+function BackdropPicker() {
+  const current = useStore((s) => s.project.stage?.backdrop ?? DEFAULT_BACKDROP);
+  return (
+    <div className="backdrop-grid">
+      {BACKDROPS.map((b) => (
+        <button
+          key={b.id}
+          type="button"
+          className={'backdrop-btn' + (b.id === current ? ' active' : '')}
+          onClick={() => b.id !== current && setBackdrop(b.id)}
+          title={b.label}
+        >
+          <span className="bd-swatch" style={{ background: `linear-gradient(${b.sky} 55%, ${b.ground ?? b.section} 55%)` }}>
+            {b.emoji}
+          </span>
+          <span className="bd-label">{b.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function BuildPanel() {
   const transformMode = useStore((s) => s.transformMode);
   const snap = useStore((s) => s.snap);
@@ -71,6 +95,13 @@ export function BuildPanel() {
 
   return (
     <div className="side-panel">
+      <button type="button" className="library-btn" onClick={() => store.set({ showTemplates: true })}>
+        <span>📚</span>
+        <span>
+          <b>模板库</b>
+          <small>城堡 · 怪兽 · 小鸡 · 小羊 · 卫兵 · 我的模板</small>
+        </span>
+      </button>
       <Section title="➕ 添加形状">
         <div className="shape-grid">
           {SHAPES.map((s) => (
@@ -86,9 +117,9 @@ export function BuildPanel() {
         <div className="seg">
           {(
             [
-              ['translate', '↔️ 移动', 'W'],
-              ['rotate', '🔄 旋转', 'E'],
-              ['scale', '📐 缩放', 'R'],
+              ['translate', '↔️ 移动', '1'],
+              ['rotate', '🔄 旋转', '2 或 E'],
+              ['scale', '📐 缩放', '3 或 R'],
             ] as const
           ).map(([m, label, key]) => (
             <button
@@ -123,6 +154,10 @@ export function BuildPanel() {
         <button type="button" className="act-btn wide" onClick={resetCamera}>
           🎥 回到默认视角
         </button>
+      </Section>
+
+      <Section title="🏞️ 舞台背景">
+        <BackdropPicker />
       </Section>
 
       <Section title="📋 场景里的物体">

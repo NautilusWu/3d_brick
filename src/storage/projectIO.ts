@@ -1,5 +1,6 @@
 import type { GeometryParams, ObjectKind, Project, SceneObject, Vec3 } from '../types/scene';
-import { FACE_NAMES, PROJECT_VERSION } from '../types/scene';
+import { isPaintable, paintSlotsFor, PROJECT_VERSION } from '../types/scene';
+import { isBackdropId } from '../scene/stage';
 import { defaultParams, uid } from '../scene/factory';
 
 /**
@@ -40,10 +41,13 @@ function normalizeParams(kind: ObjectKind, raw: unknown): GeometryParams {
     }
   }
   if (kind === 'curve' && typeof raw.preset === 'string') out.preset = raw.preset;
+  if ((kind === 'sphere' || kind === 'cylinder' || kind === 'cone') && typeof raw.segments === 'number' && Number.isFinite(raw.segments)) {
+    out.segments = Math.max(3, Math.min(64, Math.round(raw.segments)));
+  }
   return out as unknown as GeometryParams;
 }
 
-function normalizeObject(raw: unknown): SceneObject | null {
+export function normalizeObject(raw: unknown): SceneObject | null {
   if (!isObj(raw)) return null;
   const kind = KINDS.includes(raw.kind as ObjectKind) ? (raw.kind as ObjectKind) : null;
   if (!kind) return null;
@@ -66,9 +70,11 @@ function normalizeObject(raw: unknown): SceneObject | null {
     parentId: typeof raw.parentId === 'string' ? raw.parentId : null,
     script: isObj(raw.script) && 'workspace' in raw.script ? { workspace: raw.script.workspace } : null,
   };
-  if (kind === 'box') {
+  if (isPaintable(kind)) {
     obj.faces = {};
-    if (isObj(raw.faces)) for (const f of FACE_NAMES) if (isDataUrl(raw.faces[f])) obj.faces[f] = raw.faces[f] as string;
+    if (isObj(raw.faces)) for (const f of paintSlotsFor(kind)) if (isDataUrl(raw.faces[f])) obj.faces[f] = raw.faces[f] as string;
+  }
+  if (kind === 'box') {
     obj.expressions = Array.isArray(raw.expressions)
       ? raw.expressions
           .filter((e): e is Record<string, unknown> => isObj(e) && isDataUrl(e.data))
@@ -116,6 +122,7 @@ export function normalizeProject(raw: unknown): Project {
       guide: Array.isArray(meta.guide) ? meta.guide.filter((g) => typeof g === 'string').slice(0, 12) : undefined,
     },
     objects: unique,
+    ...(isObj(raw.stage) && isBackdropId(raw.stage.backdrop) ? { stage: { backdrop: raw.stage.backdrop } } : {}),
   };
 }
 

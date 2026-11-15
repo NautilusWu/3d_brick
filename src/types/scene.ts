@@ -21,20 +21,28 @@ export interface BoxParams {
   height: number;
   depth: number;
 }
+/** 球、圆柱、圆锥可选的“边数”：数字小就是低多边形（Low Poly）风格；不写时用平滑的 48 边 */
+export const SMOOTH_SEGMENTS = 48;
+export const MIN_SEGMENTS = 3;
+export const LOW_POLY_MAX = 16;
+
 export interface SphereParams {
   kind: 'sphere';
   radius: number;
+  segments?: number;
 }
 export interface CylinderParams {
   kind: 'cylinder';
   radiusTop: number;
   radiusBottom: number;
   height: number;
+  segments?: number;
 }
 export interface ConeParams {
   kind: 'cone';
   radius: number;
   height: number;
+  segments?: number;
 }
 export interface LineParams {
   kind: 'line';
@@ -93,8 +101,49 @@ export const FACE_LABELS: Record<FaceName, string> = {
   back: '背面',
 };
 
+/**
+ * 绘画槽：长方体有六个面；球、圆柱、圆锥有一张包住侧面的“表面”画布
+ * （画布中间对应物体正面，左右两边在背后接起来）；
+ * 圆柱还有顶面、底面两张圆形画布，圆锥有底面。
+ */
+export type PaintSlot = FaceName | 'surface' | 'capTop' | 'capBottom';
+export const PAINTABLE_KINDS: ObjectKind[] = ['box', 'sphere', 'cylinder', 'cone'];
+export const isPaintable = (kind: ObjectKind) => PAINTABLE_KINDS.includes(kind);
+export function paintSlotsFor(kind: ObjectKind): PaintSlot[] {
+  switch (kind) {
+    case 'box':
+      return [...FACE_NAMES];
+    case 'sphere':
+      return ['surface'];
+    case 'cylinder':
+      return ['surface', 'capTop', 'capBottom'];
+    case 'cone':
+      return ['surface', 'capBottom'];
+    default:
+      return [];
+  }
+}
+export const SLOT_LABELS: Record<PaintSlot, string> = {
+  ...FACE_LABELS,
+  surface: '侧面',
+  capTop: '顶面',
+  capBottom: '底面',
+};
+/** 圆形底面画布 */
+export const isCapSlot = (slot: PaintSlot) => slot === 'capTop' || slot === 'capBottom';
+/** 界面里记住的“正在画的面”不一定适用于当前物体：换成这个物体能画的面 */
+export function resolvePaintSlot(kind: ObjectKind, wanted: PaintSlot): PaintSlot {
+  const slots = paintSlotsFor(kind);
+  if (slots.includes(wanted)) return wanted;
+  return kind === 'box' ? 'front' : 'surface';
+}
+/** 绘画画布尺寸（像素） */
+export function paintCanvasSize(slot: PaintSlot): [number, number] {
+  return slot === 'surface' ? [1024, 512] : [512, 512];
+}
+
 /** 每个面的绘画层（透明 PNG 的 dataURL），null 表示没画 */
-export type FaceTextures = Partial<Record<FaceName, string | null>>;
+export type FaceTextures = Partial<Record<PaintSlot, string | null>>;
 
 /** 孩子自己画好并保存的表情 */
 export interface CustomExpression {
@@ -128,7 +177,7 @@ export interface SceneObject {
   visible: boolean;
   /** 所在分组的 id；null 表示在场景根部 */
   parentId: string | null;
-  /** 仅长方体：六个面的绘画 */
+  /** 可绘画物体：长方体六个面 / 曲面物体的“表面” */
   faces?: FaceTextures;
   /** 仅长方体：保存的自定义表情 */
   expressions?: CustomExpression[];
@@ -145,12 +194,20 @@ export interface ProjectMeta {
   guide?: string[];
 }
 
+/** 舞台（背景）设置 */
+export interface StageSettings {
+  /** 背景预设 id，见 scene/stage.ts */
+  backdrop: string;
+}
+
 export interface Project {
   /** 数据格式版本号 */
   version: number;
   app: 'shapecraft-3d';
   meta: ProjectMeta;
   objects: SceneObject[];
+  /** 舞台背景（可选，旧作品没有这一项时用默认的天空） */
+  stage?: StageSettings;
 }
 
 export const PROJECT_VERSION = 1;

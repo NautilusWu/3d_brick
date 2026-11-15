@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Grid, OrbitControls, TransformControls } from '@react-three/drei';
-import type { SceneObject } from '../types/scene';
-import { FACE_NAMES } from '../types/scene';
-import { getState, select, store, updateObject, useStore } from '../scene/store';
+import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Grid, OrbitControls, Stars, TransformControls } from '@react-three/drei';
+import type { SceneObject, Vec3 } from '../types/scene';
+import { isPaintable, resolvePaintSlot } from '../types/scene';
+import { getState, select, store, updateObject, updateParams, useStore } from '../scene/store';
 import { fromObject3D } from '../scene/transforms';
-import { clickObject, isClickable } from '../runtime/controller';
-import { objectRegistry, SceneObjectView } from './SceneObjectView';
+import { clickObject, isClickable, runtime } from '../runtime/controller';
+import { getBackdrop } from '../scene/stage';
+import { CAMERA_FAR, CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE, GROUND_RADIUS, SHADOW_MAX_HALF, SHADOW_MIN_HALF } from '../scene/world';
+import { objectRegistry, SceneObjectView, slotFromMaterialIndex } from './SceneObjectView';
+import { SpeechBubbles } from './SpeechBubbles';
+import { CornerGizmo, KeyboardCamera, WorldAxes } from './SceneHelpers';
+import { GRID_SIZES, groupSelected, setPrefs, ungroupSelected } from '../scene/store';
 
 let lastTransformEnd = 0;
 
@@ -50,6 +55,8 @@ function Gizmo() {
   const mode = useStore((s) => s.mode);
   const transformMode = useStore((s) => s.transformMode);
   const snap = useStore((s) => s.snap);
+  const gridSize = useStore((s) => s.prefs.gridSize);
+  const space = useStore((s) => s.prefs.coordSpace);
   const runState = useStore((s) => s.runState);
   const project = useStore((s) => s.project);
   const [target, setTarget] = useState<THREE.Object3D | null>(null);
@@ -64,7 +71,8 @@ function Gizmo() {
     <TransformControls
       object={target}
       mode={transformMode}
-      translationSnap={snap ? 0.25 : null}
+      space={transformMode === 'scale' ? 'local' : space}
+      translationSnap={snap ? gridSize : null}
       rotationSnap={snap ? THREE.MathUtils.degToRad(15) : null}
       scaleSnap={snap ? 0.1 : null}
       size={0.9}
@@ -80,6 +88,103 @@ function Gizmo() {
   );
 }
 
+/** 线段 / 折线的一个可拖动端点 */
+function PointHandle({ objectId, index, point, onMove }: { objectId: string; index: number; point: Vec3; onMove: (i: number, p: Vec3) => void }) {
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null;
+  const drag = useRef<THREE.Plane | null>(null);
+  const [hover, setHover] = useState(false);
+  const hit = useMemo(() => new THREE.Vector3(), []);
+
+  return (
+    <mesh
+      position={point}
+      renderOrder={1000}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHover(true);
+        document.body.style.cursor = 'grab';
+      }}
+      onPointerOut={() => {
+        setHover(false);
+        document.body.style.cursor = 'auto';
+      }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        (e.target as unknown as Element).setPointerCapture(e.pointerId);
+        if (controls) controls.enabled = false;
+        lastTransformEnd = performance.now() + 100000;
+        // 在“正对相机、穿过这个点”的平面上拖动
+        const world = e.object.getWorldPosition(new THREE.Vector3());
+        const normal = camera.getWorldDirection(new THREE.Vector3());
+        drag.current = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, world);
+      }}
+      onPointerMove={(e) => {
+        if (!drag.current) return;
+        e.stopPropagation();
+        if (!e.ray.intersectPlane(drag.current, hit)) return;
+        const parent = objectRegistry.get(objectId);
+        if (!parent) return;
+        const local = parent.worldToLocal(hit.clone());
+        const snap = getState().snap ? getState().prefs.gridSize : 0.001;
+        const r = (v: number) => Math.round(v / snap) * snap;
+        onMove(index, [r(local.x), r(local.y), r(local.z)]);
+      }}
+      onPointerUp={(e) => {
+        if (!drag.current) return;
+        e.stopPropagation();
+        (e.target as unknown as Element).releasePointerCapture(e.pointerId);
+        drag.current = null;
+        if (controls) controls.enabled = true;
+        lastTransformEnd = performance.now();
+      }}
+      onClick={(e) => e.stopPropagation()}
+      userData={{ noExport: true }}
+    >
+      <sphereGeometry args={[hover ? 0.16 : 0.13, 16, 12]} />
+      <meshBasicMaterial color={hover ? '#ff4d8d' : '#ffffff'} depthTest={false} transparent opacity={0.95} />
+    </mesh>
+  );
+}
+
+/** 建造模式下：选中线段 / 折线时，在每个点上显示可拖动的小球 */
+function PointHandles() {
+  const mode = useStore((s) => s.mode);
+  const runState = useStore((s) => s.runState);
+  const obj = useStore((s) =>
+    s.selectedIds.length === 1 ? s.project.objects.find((o) => o.id === s.selectedIds[0]) : undefined,
+  );
+  const [, rerender] = useState(0);
+  const parent = obj ? objectRegistry.get(obj.id) : undefined;
+  useEffect(() => {
+    // 物体刚创建时注册表可能还没准备好，下一帧再试一次
+    if (obj && !parent) requestAnimationFrame(() => rerender((n) => n + 1));
+  }, [obj, parent]);
+  if (!obj || !parent || mode !== 'build' || runState !== 'idle') return null;
+  const p = obj.params;
+  let points: Vec3[] = [];
+  if (p.kind === 'line') points = [p.start, p.end];
+  else if (p.kind === 'polyline') points = p.points;
+  else return null;
+  const onMove = (i: number, v: Vec3) => {
+    if (p.kind === 'line') updateParams(obj.id, i === 0 ? { start: v } : { end: v }, { coalesce: `drag-pt-${obj.id}-${i}` });
+    else if (p.kind === 'polyline') {
+      const pts = [...p.points];
+      pts[i] = v;
+      updateParams(obj.id, { points: pts }, { coalesce: `drag-pt-${obj.id}-${i}` });
+    }
+  };
+  return createPortal(
+    <>
+      {points.map((pt, i) => (
+        <PointHandle key={i} objectId={obj.id} index={i} point={pt} onMove={onMove} />
+      ))}
+    </>,
+    parent,
+  );
+}
+
 const FACE_NORMALS: Record<string, [number, number, number]> = {
   right: [1, 0, 0],
   left: [-1, 0, 0],
@@ -87,6 +192,9 @@ const FACE_NORMALS: Record<string, [number, number, number]> = {
   bottom: [0, -1, 0],
   front: [0, 0, 1],
   back: [0, 0, -1],
+  surface: [0, 0, 1],
+  capTop: [0, 1, 0],
+  capBottom: [0, -1, 0],
 };
 
 /** 相机控制：“回到默认视角”按钮；绘画时自动转到正在画的那一面 */
@@ -119,7 +227,7 @@ function CameraRig() {
     if (mode !== 'paint' || !paintTarget) return;
     const obj = objectRegistry.get(paintTarget);
     const data = getState().project.objects.find((o) => o.id === paintTarget);
-    if (!obj || data?.kind !== 'box') return;
+    if (!obj || !data || !isPaintable(data.kind)) return;
     obj.updateWorldMatrix(true, false);
     const box = new THREE.Box3().setFromObject(obj);
     const center = box.getCenter(new THREE.Vector3());
@@ -128,7 +236,7 @@ function CameraRig() {
     const halfV = THREE.MathUtils.degToRad(cam.fov / 2);
     const halfH = Math.atan(Math.tan(halfV) * cam.aspect);
     const dist = (radius / Math.sin(Math.min(halfV, halfH))) * 1.15;
-    const normal = new THREE.Vector3(...FACE_NORMALS[paintFace]).transformDirection(obj.matrixWorld);
+    const normal = new THREE.Vector3(...FACE_NORMALS[resolvePaintSlot(data.kind, paintFace)]).transformDirection(obj.matrixWorld);
     // 稍微斜一点看，更有立体感
     const side = new THREE.Vector3(0.35, 0.3, 0.35);
     const dir = normal.clone().multiplyScalar(1).add(side.multiplyScalar(Math.abs(normal.y) > 0.9 ? 0.6 : 1)).normalize();
@@ -169,12 +277,9 @@ function SceneContent() {
       return;
     }
     if (s.mode === 'paint') {
-      if (obj.kind === 'box') {
-        const mi = e.face?.materialIndex ?? 4;
-        store.set({ selectedIds: [obj.id], paintFace: FACE_NAMES[mi] ?? 'front' });
-      } else {
-        select(obj.id);
-      }
+      const slot = isPaintable(obj.kind) ? slotFromMaterialIndex(obj.kind, e.face?.materialIndex ?? 0) : null;
+      if (slot) store.set({ selectedIds: [obj.id], paintFace: slot });
+      else select(obj.id);
       return;
     }
     // 从根到自己的路径
@@ -220,24 +325,201 @@ function SceneContent() {
       {roots.map((o) => (
         <SceneObjectView key={o.id} obj={o} childrenMap={childrenMap} onPick={onPick} onHover={onHover} />
       ))}
+      <SpeechBubbles />
       {mode !== 'play' && <SelectionBoxes />}
       <Gizmo />
+      <PointHandles />
     </>
   );
 }
 
+const ORIGIN = new THREE.Vector3();
+
+/** 舞台：天空、地面、网格、星星。试玩时程序可以换背景 */
+function Stage() {
+  const mode = useStore((s) => s.mode);
+  const id = useStore((s) => (runtime.active && runtime.backdrop) || s.project.stage?.backdrop);
+  const prefGrid = useStore((s) => s.prefs.showGrid);
+  const gridSize = useStore((s) => s.prefs.gridSize);
+  const b = getBackdrop(id);
+  // 有地面的舞台在试玩时隐藏网格，看起来更像真的场景
+  const showGrid = prefGrid && (mode !== 'play' || !b.ground);
+  const baseFade = gridSize >= 1 ? 80 : 45;
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3 } | null;
+  const fogRef = useRef<THREE.Fog>(null);
+  const gridRef = useRef<THREE.Mesh>(null);
+
+  /**
+   * 雾和网格的淡出距离跟着相机走：
+   * 以前雾固定从 30 开始、90 全白，相机拉远或抬高后整个场景都被“雾”成天空色，看起来一片白。
+   * 现在雾从“相机看着的那一点再往后一段”才开始，视野里的物体始终清楚，只有远处的地平线慢慢淡出。
+   */
+  useFrame(() => {
+    const d = camera.position.distanceTo(controls?.target ?? ORIGIN);
+    const fog = fogRef.current;
+    if (fog) {
+      // 拉得越远，清楚的范围越大：最远 200 格时，离观察点 150 格的东西也不会发白
+      fog.near = d + Math.max(15, d * 0.75);
+      fog.far = fog.near + Math.max(80, d * 2);
+    }
+    const mat = gridRef.current?.material as THREE.ShaderMaterial | undefined;
+    if (mat?.uniforms?.fadeDistance) mat.uniforms.fadeDistance.value = Math.max(baseFade, d * 1.8);
+  });
+
+  return (
+    <>
+      <color attach="background" args={[b.sky]} />
+      <fog ref={fogRef} attach="fog" args={[b.sky, 30, 90]} />
+      <hemisphereLight args={b.light} />
+      {b.ground ? (
+        <mesh rotation-x={-Math.PI / 2} position-y={-0.004} receiveShadow raycast={() => null} userData={{ noExport: true }}>
+          <circleGeometry args={[GROUND_RADIUS, 128]} />
+          {/* 往后推一点深度，相机离得远时不会和网格“打架”（闪烁、缺一块） */}
+          <meshStandardMaterial color={b.ground} roughness={1} polygonOffset polygonOffsetFactor={2} polygonOffsetUnits={2} />
+        </mesh>
+      ) : (
+        <mesh rotation-x={-Math.PI / 2} position-y={-0.001} receiveShadow raycast={() => null}>
+          <planeGeometry args={[GROUND_RADIUS * 2, GROUND_RADIUS * 2]} />
+          <shadowMaterial opacity={0.15} depthWrite={false} />
+        </mesh>
+      )}
+      {showGrid && (
+        <Grid
+          ref={gridRef}
+          infiniteGrid
+          cellSize={gridSize}
+          sectionSize={gridSize * 4}
+          cellColor={b.cell}
+          sectionColor={b.section}
+          cellThickness={0.7}
+          sectionThickness={1.2}
+          fadeDistance={baseFade}
+          fadeStrength={1.5}
+        />
+      )}
+      {b.stars && <FollowCamera><Stars radius={120} depth={40} count={2500} factor={4} fade speed={0.6} /></FollowCamera>}
+    </>
+  );
+}
+
+/** 星空跟着相机走：相机拉得再远，星星也一直在四周，不会“飞出星空” */
+function FollowCamera({ children }: { children: ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame(({ camera }) => ref.current?.position.copy(camera.position));
+  return <group ref={ref}>{children}</group>;
+}
+
+const SUN_DIR = new THREE.Vector3(6, 12, 6).normalize();
+
+/**
+ * 主光（太阳）和它的阴影跟着“相机看着的点”走：
+ * 以前阴影只覆盖原点附近 ±15 格，在远处搭的东西没有影子。
+ * 现在阴影范围以观察点为中心，相机越远覆盖得越大（15～120 格）。
+ */
+function SunLight() {
+  const ref = useRef<THREE.DirectionalLight>(null);
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3 } | null;
+  const scene = useThree((s) => s.scene);
+  const lastHalf = useRef(0);
+  useEffect(() => {
+    const light = ref.current;
+    if (!light) return;
+    scene.add(light.target);
+    return () => {
+      scene.remove(light.target);
+    };
+  }, [scene]);
+  useFrame(() => {
+    const light = ref.current;
+    if (!light) return;
+    const target = controls?.target ?? ORIGIN;
+    const d = camera.position.distanceTo(target);
+    // 按 5 格取整，避免每帧都重算阴影相机
+    const half = Math.min(SHADOW_MAX_HALF, Math.max(SHADOW_MIN_HALF, Math.ceil((d * 0.8) / 5) * 5));
+    light.target.position.set(target.x, 0, target.z);
+    light.position.copy(light.target.position).addScaledVector(SUN_DIR, half + 30);
+    if (half !== lastHalf.current) {
+      lastHalf.current = half;
+      const cam = light.shadow.camera;
+      cam.left = -half;
+      cam.right = half;
+      cam.top = half;
+      cam.bottom = -half;
+      cam.near = 1;
+      cam.far = half * 2 + 60;
+      cam.updateProjectionMatrix();
+      // 范围大了，影子边缘容易出现条纹，偏移量跟着放大一点
+      light.shadow.bias = -0.0004 * (half / SHADOW_MIN_HALF) ** 0.5;
+    }
+  });
+  return <directionalLight ref={ref} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} />;
+}
+
 function Controls() {
-  return <OrbitControls makeDefault target={[0, 1, 0]} maxPolarAngle={Math.PI * 0.495} minDistance={1.5} maxDistance={60} />;
+  return <OrbitControls makeDefault target={[0, 1, 0]} maxPolarAngle={Math.PI * 0.495} minDistance={CAMERA_MIN_DISTANCE} maxDistance={CAMERA_MAX_DISTANCE} />;
+}
+
+/** 场景工具栏：坐标轴、网格、吸附、组合、键盘控制方式 */
+function SceneToolbar() {
+  const prefs = useStore((s) => s.prefs);
+  const snap = useStore((s) => s.snap);
+  const selected = useStore((s) => s.selectedIds);
+  const hasGroup = useStore((s) => s.selectedIds.some((id) => s.project.objects.find((o) => o.id === id)?.kind === 'group'));
+  const btn = (on: boolean, label: string, title: string, onClick: () => void, disabled = false) => (
+    <button type="button" className={'tb-btn' + (on ? ' on' : '')} title={title} aria-pressed={on} onClick={onClick} disabled={disabled}>
+      {label}
+    </button>
+  );
+  return (
+    <div className="scene-toolbar" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="tb-group">
+        {btn(prefs.showAxes, '🧭 坐标轴', '显示 / 隐藏世界坐标轴和原点', () => setPrefs({ showAxes: !prefs.showAxes }))}
+        {btn(prefs.showGrid, '▦ 网格', '显示 / 隐藏地面网格', () => setPrefs({ showGrid: !prefs.showGrid }))}
+        <label className="tb-select" title="网格间距（也是吸附的步长）">
+          间距
+          <select value={prefs.gridSize} onChange={(e) => setPrefs({ gridSize: Number(e.target.value) })}>
+            {GRID_SIZES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        </label>
+        {btn(snap, '🧲 吸附', '拖动控制柄时对齐网格', () => store.set({ snap: !snap }))}
+      </div>
+      <div className="tb-group">
+        {btn(false, '🧩 组合', '把选中的多个物体组合起来（Ctrl+G）', groupSelected, selected.length < 2)}
+        {btn(false, '✂️ 拆开', '取消组合', ungroupSelected, !hasGroup)}
+      </div>
+      <div className="tb-group">
+        <span className="tb-label">⌨️ 键盘</span>
+        {btn(prefs.keyTarget === 'object', '移动物体', '方向键 / WASD 移动选中的物体', () => setPrefs({ keyTarget: 'object' }))}
+        {btn(prefs.keyTarget === 'camera', '转动相机', '方向键转动相机，WASD 平移，PageUp/PageDown 拉近拉远', () => setPrefs({ keyTarget: 'camera' }))}
+        {prefs.keyTarget === 'object' && (
+          <label className="tb-select" title="W / S（↑ / ↓）在哪个平面里移动">
+            平面
+            <select value={prefs.movePlane} onChange={(e) => setPrefs({ movePlane: e.target.value as 'xz' | 'xy' })}>
+              <option value="xz">水平 X-Z</option>
+              <option value="xy">竖直 X-Y</option>
+            </select>
+          </label>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function Viewport() {
   const mode = useStore((s) => s.mode);
+  const showAxes = useStore((s) => s.prefs.showAxes);
   return (
     <div className="viewport">
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: [6, 5, 8], fov: 45, near: 0.05, far: 500 }}
+        camera={{ position: [6, 5, 8], fov: 45, near: 0.1, far: CAMERA_FAR }}
         onPointerMissed={(e) => {
           if (performance.now() - lastTransformEnd < 250) return;
           if ((e as MouseEvent).button !== 0) return;
@@ -245,41 +527,17 @@ export function Viewport() {
           if (s.mode === 'build' && !(e.shiftKey || e.metaKey || e.ctrlKey)) select(null);
         }}
       >
-        <color attach="background" args={['#e7f1ff']} />
-        <fog attach="fog" args={['#e7f1ff', 30, 90]} />
-        <hemisphereLight args={['#ffffff', '#b8c7e0', 1.1]} />
-        <directionalLight
-          position={[6, 12, 6]}
-          intensity={1.6}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-15}
-          shadow-camera-right={15}
-          shadow-camera-top={15}
-          shadow-camera-bottom={-15}
-          shadow-bias={-0.0004}
-        />
+        <Stage />
+        <SunLight />
         <directionalLight position={[-6, 4, -4]} intensity={0.4} />
-        <mesh rotation-x={-Math.PI / 2} position-y={-0.001} receiveShadow raycast={() => null}>
-          <planeGeometry args={[200, 200]} />
-          <shadowMaterial opacity={0.15} />
-        </mesh>
-        <Grid
-          infiniteGrid
-          cellSize={0.5}
-          sectionSize={2}
-          cellColor="#b9c9e6"
-          sectionColor="#7d97c8"
-          cellThickness={0.7}
-          sectionThickness={1.2}
-          fadeDistance={45}
-          fadeStrength={1.5}
-        />
-        {mode !== 'play' && <axesHelper args={[1.5]} position={[0, 0.002, 0]} />}
+        {mode !== 'play' && showAxes && <WorldAxes />}
         <SceneContent />
         <Controls />
         <CameraRig />
+        <KeyboardCamera />
+        {mode !== 'play' && <CornerGizmo />}
       </Canvas>
+      {mode === 'build' && <SceneToolbar />}
       {mode === 'build' && <div className="viewport-hint">拖动空白处旋转 · 滚轮缩放 · 右键平移 · Shift+点击多选</div>}
     </div>
   );

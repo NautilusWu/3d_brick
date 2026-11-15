@@ -8,8 +8,10 @@ import { CodeSidePanel, CodeWorkspace } from './components/CodeEditor';
 import { ExamplesDialog, GuideCard, OpenDialog, PlayPanel, ToastView } from './components/Overlays';
 import { deleteSelected, duplicateSelected, getState, groupSelected, loadProject, store, useStore } from './scene/store';
 import { autosave, loadAutosave } from './storage/projectIO';
+import { nudgeSelected, nudgeVectorForKey } from './scene/editing';
 import { monsterExample } from './scene/examples';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { SaveTemplateDialog, TemplateLibrary } from './components/TemplateLibrary';
 
 let booted = false;
 function boot() {
@@ -33,10 +35,16 @@ function boot() {
 }
 boot();
 
-function isTyping(e: KeyboardEvent) {
+export function isTyping(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null;
   if (!t) return false;
-  return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable || !!t.closest?.('.blockly-host');
+  return (
+    t.tagName === 'INPUT' ||
+    t.tagName === 'TEXTAREA' ||
+    t.tagName === 'SELECT' ||
+    t.isContentEditable ||
+    !!t.closest?.('.blockly-host')
+  );
 }
 
 function useShortcuts() {
@@ -62,6 +70,16 @@ function useShortcuts() {
         return;
       }
       if (s.mode !== 'build' || s.runState !== 'idle') return;
+      if (s.showTemplates || s.showSaveTemplate || s.showOpen || s.showExamples) return; // 对话框打开时不动场景
+      // 键盘移动选中的物体（方向键 / WASD / PageUp / PageDown，Shift = 10 倍）
+      if (!mod && !e.altKey && s.prefs.keyTarget === 'object' && s.selectedIds.length) {
+        const v = nudgeVectorForKey(e.key, s.prefs.movePlane, s.prefs.moveStep, e.shiftKey);
+        if (v) {
+          e.preventDefault();
+          nudgeSelected(v);
+          return;
+        }
+      }
       if (mod && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         duplicateSelected();
@@ -70,9 +88,11 @@ function useShortcuts() {
         groupSelected();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         deleteSelected();
-      } else if (e.key === 'w' || e.key === 'W') store.set({ transformMode: 'translate' });
-      else if (e.key === 'e' || e.key === 'E') store.set({ transformMode: 'rotate' });
-      else if (e.key === 'r' || e.key === 'R') store.set({ transformMode: 'scale' });
+      } else if (mod || e.altKey) {
+        return;
+      } else if (e.key === '1') store.set({ transformMode: 'translate' });
+      else if (e.key === '2' || e.key === 'e' || e.key === 'E') store.set({ transformMode: 'rotate' });
+      else if (e.key === '3' || e.key === 'r' || e.key === 'R') store.set({ transformMode: 'scale' });
       else if (e.key === 'Escape') store.set({ selectedIds: [] });
     };
     window.addEventListener('keydown', onKey);
@@ -120,6 +140,8 @@ export default function App() {
       </main>
       <ExamplesDialog />
       <OpenDialog />
+      <TemplateLibrary />
+      <SaveTemplateDialog />
       <ToastView />
     </div>
   );

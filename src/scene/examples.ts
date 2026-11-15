@@ -42,6 +42,25 @@ const turn = (d: number) => blk('motion_turn', { inputs: { DEG: num(d) } });
 const wait = (s: number) => blk('control_wait', { inputs: { SECS: num(s) } });
 const face = (id: string) => blk('looks_expression', { fields: { EXPR: id } });
 const size = (p: number) => blk('looks_size', { inputs: { SIZE: num(p) } });
+const say = (text: string, secs?: number) =>
+  secs === undefined
+    ? blk('looks_say', { fields: { TEXT: text } })
+    : blk('looks_say_for', { fields: { TEXT: text }, inputs: { SECS: num(secs) } });
+const sound = (id: string) => blk('sound_play', { fields: { SOUND: id } });
+const forward = (n: number) => blk('motion_forward', { inputs: { STEPS: num(n) } });
+const broadcast = (msg: string) => blk('event_broadcast', { fields: { MSG: msg } });
+
+function onKey(key: string, x: number, y: number, body: B[]): B {
+  const h = hat('event_click', x, y, body);
+  return { ...h, type: 'event_key', fields: { KEY: key } };
+}
+function onMessage(msg: string, x: number, y: number, body: B[]): B {
+  const h = hat('event_click', x, y, body);
+  return { ...h, type: 'event_message', fields: { MSG: msg } };
+}
+function onTouch(x: number, y: number, body: B[]): B {
+  return { ...hat('event_click', x, y, body), type: 'event_touch' };
+}
 
 /* ------------------------------ 小怪兽 ------------------------------ */
 
@@ -186,6 +205,49 @@ export function springExample(): Project {
   ]);
 }
 
+/** 示例 4：宝石大冒险（键盘控制 + 碰撞 + 广播 + 说话 + 声音） */
+export function gemGameExample(): Project {
+  const monsterScript = workspace(
+    hat('event_run', 20, 20, [say('用方向键带我去找宝石！', 3)]),
+    onKey('up', 20, 180, [forward(1)]),
+    onKey('down', 20, 320, [forward(-1)]),
+    onMessage('胜利', 20, 460, [
+      blk('looks_backdrop', { fields: { BACKDROP: 'candy' } }),
+      face('preset:love'),
+      say('耶！我找到宝石啦！'),
+      jump(2),
+      jump(2),
+    ]),
+    onKey('left', 420, 180, [turn(90)]),
+    onKey('right', 420, 320, [turn(-90)]),
+    onKey('space', 420, 460, [sound('boing'), jump(1.5)]),
+  );
+  const monster = makeMonster('探险小怪兽', '#ff922b', monsterScript, [0, 0, -2]);
+  const gem = createObject('sphere', {
+    name: '宝石',
+    params: { kind: 'sphere', radius: 0.45 },
+    position: [0, 0.8, 3],
+    color: '#4dabf7',
+    material: { roughness: 0.1, metalness: 0.5, opacity: 1 },
+  });
+  gem.script = {
+    workspace: workspace(
+      hat('event_run', 20, 20, [
+        blk('control_forever', { inputs: { DO: { block: chain([turn(30), blk('motion_up', { inputs: { DIST: num(0.2) } }), blk('motion_up', { inputs: { DIST: num(-0.2) } })]) } } }),
+      ]),
+      onTouch(20, 260, [sound('tada'), broadcast('胜利'), blk('looks_hide')]),
+    ),
+  };
+  const p = project('宝石大冒险', [...monster, gem], [
+    '这是一个小游戏！点 ▶ 运行，然后用键盘玩 🎮',
+    '↑ ↓ 前进后退，← → 转身，空格 跳一跳（会发出“弹跳”声）。',
+    '把小怪兽带到蓝色宝石那里：碰到宝石时，宝石会“广播消息 胜利”然后消失。',
+    '小怪兽“当收到消息 胜利”就会开心地说话、跳起来，舞台也会换成糖果乐园。去 🧩 编程 看看这些积木吧！',
+  ]);
+  p.stage = { backdrop: 'grass' };
+  return p;
+}
+
 export interface ExampleEntry {
   id: string;
   title: string;
@@ -198,5 +260,6 @@ export const EXAMPLES: ExampleEntry[] = [
   { id: 'smile-box', title: '示例 1：创造笑脸方块', emoji: '🙂', learn: '学习建模和绘画', create: smileBoxExample },
   { id: 'dance', title: '示例 2：让小怪兽跳舞', emoji: '💃', learn: '学习事件、重复循环和动作', create: danceExample },
   { id: 'spring', title: '示例 3：魔法弹簧', emoji: '🌀', learn: '用数学参数生成三维螺旋线', create: springExample },
+  { id: 'gem', title: '示例 4：宝石大冒险', emoji: '💎', learn: '键盘控制、碰撞、广播消息、说话和声音', create: gemGameExample },
   { id: 'monster', title: '笑脸小怪兽', emoji: '👾', learn: '默认作品：建模 + 绘画 + 跳跃程序', create: monsterExample },
 ];

@@ -1,7 +1,21 @@
 import type { GeometryParams, SceneObject, Vec3 } from '../types/scene';
-import { groupSelected, store, updateObject, updateParams, useStore } from '../scene/store';
-import { KIND_EMOJI, KIND_LABELS } from '../scene/factory';
-import { ColorField, NumberField, Section, SliderField, Toggle } from '../ui/fields';
+import { isPaintable } from '../types/scene';
+import { getState, groupSelected, MOVE_STEPS, ROTATE_STEPS, SCALE_STEPS, setPrefs, store, updateObject, updateParams, useStore } from '../scene/store';
+import {
+  colorizeGroup,
+  moveSelectedToOrigin,
+  resetRotation,
+  resetScale,
+  setTransform,
+  snapSelectedToGrid,
+  transformIn,
+  type TransformKind,
+} from '../scene/editing';
+import { worldTransformOf } from '../scene/transforms';
+import { WORLD_LIMIT } from '../scene/world';
+import { updateEditingTemplate } from '../templates/actions';
+import { descendantIds, KIND_EMOJI, KIND_LABELS } from '../scene/factory';
+import { AxisVecField, ChipGroup, ColorField, NumberField, Section, SliderField, Toggle } from '../ui/fields';
 import { CurveEditor } from './CurveEditor';
 
 function Vec3Field({
@@ -44,6 +58,26 @@ function Vec3Field({
   );
 }
 
+const SEGMENT_OPTIONS = [48, 16, 10, 8, 6, 4, 3] as const;
+
+/** 边数：越少越有棱角（低多边形风格）；圆锥选 4 就是金字塔 */
+function SegmentsField({ obj }: { obj: SceneObject }) {
+  const p = obj.params as { segments?: number };
+  const value = (SEGMENT_OPTIONS as readonly number[]).includes(p.segments ?? 48) ? (p.segments ?? 48) : 48;
+  return (
+    <div className="segments-field">
+      <ChipGroup
+        label="边数"
+        options={SEGMENT_OPTIONS}
+        value={value as (typeof SEGMENT_OPTIONS)[number]}
+        format={(v) => (v === 48 ? '平滑' : String(v))}
+        onChange={(v) => updateParams(obj.id, { segments: v === 48 ? undefined : v } as Partial<GeometryParams>)}
+      />
+      <div className="hint">边数少 = 低多边形（Low Poly）风格{obj.kind === 'cone' ? '；圆锥选 4 就是金字塔' : ''}</div>
+    </div>
+  );
+}
+
 function GeometryFields({ obj }: { obj: SceneObject }) {
   const p = obj.params;
   const set = (patch: Partial<GeometryParams>, key: string) => updateParams(obj.id, patch, { coalesce: `${key}-${obj.id}` });
@@ -62,7 +96,12 @@ function GeometryFields({ obj }: { obj: SceneObject }) {
         </Section>
       );
     case 'sphere':
-      return <Section title="📏 尺寸">{size('半径', 'radius', p.radius, 0.05)}</Section>;
+      return (
+        <Section title="📏 尺寸">
+          {size('半径', 'radius', p.radius, 0.05)}
+          <SegmentsField obj={obj} />
+        </Section>
+      );
     case 'cylinder':
       return (
         <Section title="📏 尺寸">
@@ -71,6 +110,7 @@ function GeometryFields({ obj }: { obj: SceneObject }) {
             {size('底部半径', 'radiusBottom', p.radiusBottom, 0.05, 0)}
             {size('高', 'height', p.height)}
           </div>
+          <SegmentsField obj={obj} />
         </Section>
       );
     case 'cone':
@@ -80,6 +120,7 @@ function GeometryFields({ obj }: { obj: SceneObject }) {
             {size('底面半径', 'radius', p.radius, 0.05)}
             {size('高', 'height', p.height)}
           </div>
+          <SegmentsField obj={obj} />
         </Section>
       );
     case 'line':
@@ -142,6 +183,155 @@ function GeometryFields({ obj }: { obj: SceneObject }) {
   }
 }
 
+/** 保存为模板 / 更新正在编辑的模板 */
+function TemplateButtons({ obj }: { obj: SceneObject }) {
+  const edit = useStore((s) => s.editingTemplate);
+  const objects = useStore((s) => s.project.objects);
+  const editingThis = !!edit && (edit.rootId === obj.id || descendantIds(objects, edit.rootId).includes(obj.id));
+  return (
+    <div className="tpl-buttons">
+      {editingThis && (
+        <div className="editing-banner">
+          ✏️ 正在编辑模板
+          <button type="button" className="mini-btn primary" onClick={updateEditingTemplate}>
+            💾 更新模板
+          </button>
+          <button type="button" className="mini-btn" onClick={() => store.set({ editingTemplate: null })} title="不再和模板关联">
+            完成
+          </button>
+        </div>
+      )}
+      <button type="button" className="act-btn wide" onClick={() => store.set({ showSaveTemplate: true })}>
+        ⭐ 保存为模板
+      </button>
+    </div>
+  );
+}
+
+function groupColor(group: SceneObject, objects: SceneObject[]): string {
+  const ids = new Set(descendantIds(objects, group.id));
+  return objects.find((o) => ids.has(o.id) && o.kind !== 'group')?.color ?? '#ffffff';
+}
+
+const fmt = (v: number) => String(Math.round(v * 1000) / 1000);
+
+/** 位置 / 旋转 / 缩放：分开的三个区域，X 红 Y 绿 Z 蓝，可切换世界 / 局部坐标 */
+function TransformEditor({ obj, objects }: { obj: SceneObject; objects: SceneObject[] }) {
+  const prefs = useStore((s) => s.prefs);
+  const space = prefs.coordSpace;
+  const t = transformIn(objects, obj.id, space)!;
+  const parent = obj.parentId ? objects.find((o) => o.id === obj.parentId) : undefined;
+  const worldPos = parent && space === 'local' ? worldTransformOf(objects, obj.id).position : null;
+
+  // 用调用时的最新数据（长按连续调整时不会用到旧值）
+  const current = () => transformIn(getState().project.objects, obj.id, getState().prefs.coordSpace);
+  const setAxis = (kind: TransformKind) => (axis: 0 | 1 | 2, v: number) => {
+    const cur = current();
+    if (!cur) return;
+    const next = [...cur[kind]] as Vec3;
+    if (kind === 'scale' && getState().prefs.lockScale) {
+      const old = cur.scale[axis];
+      const f = Math.abs(old) > 1e-6 ? v / old : NaN;
+      for (let i = 0; i < 3; i++) next[i] = Number.isFinite(f) ? Math.max(0.01, cur.scale[i] * f) : v;
+    } else next[axis] = v;
+    setTransform(obj.id, kind, next);
+  };
+
+  return (
+    <Section
+      title="📍 位置 · 旋转 · 缩放"
+      extra={
+        <div className="space-toggle" role="radiogroup" aria-label="坐标系">
+          {(
+            [
+              ['world', '🌍 世界'],
+              ['local', '📦 局部'],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={space === v}
+              className={space === v ? 'active' : ''}
+              onClick={() => setPrefs({ coordSpace: v })}
+              title={v === 'world' ? '以场景原点 (0,0,0) 为参考' : '以父级（所在的组合）为参考'}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      <div className={'space-note ' + space}>
+        {space === 'world'
+          ? '世界坐标：以场景原点 (0, 0, 0) 为参考'
+          : parent
+            ? `局部坐标：以所在组合“${parent.name}”为参考`
+            : '局部坐标：它不在组合里，局部坐标 = 世界坐标'}
+      </div>
+
+      <div className="tf-block">
+        <div className="tf-head">
+          <b>位置</b>
+          <span className="tf-en">Position</span>
+          <ChipGroup options={MOVE_STEPS} value={prefs.moveStep as (typeof MOVE_STEPS)[number]} onChange={(v) => setPrefs({ moveStep: v })} label="步长" />
+        </div>
+        <AxisVecField label="位置" value={t.position} step={prefs.moveStep} min={-WORLD_LIMIT} max={WORLD_LIMIT} onChange={setAxis('position')} />
+        {worldPos && (
+          <div className="world-readout" title="物体在场景中的实际位置">
+            🌍 世界位置：<span className="axis-x">{fmt(worldPos[0])}</span>, <span className="axis-y">{fmt(worldPos[1])}</span>,{' '}
+            <span className="axis-z">{fmt(worldPos[2])}</span>
+          </div>
+        )}
+      </div>
+
+      <div className="tf-block">
+        <div className="tf-head">
+          <b>旋转</b>
+          <span className="tf-en">Rotation</span>
+          <ChipGroup
+            options={ROTATE_STEPS}
+            value={prefs.rotateStep as (typeof ROTATE_STEPS)[number]}
+            onChange={(v) => setPrefs({ rotateStep: v })}
+            label="步长"
+            format={(v) => `${v}°`}
+          />
+        </div>
+        <AxisVecField label="旋转" value={t.rotation} step={prefs.rotateStep} min={-3600} max={3600} unit="°" onChange={setAxis('rotation')} />
+      </div>
+
+      <div className="tf-block">
+        <div className="tf-head">
+          <b>缩放</b>
+          <span className="tf-en">Scale</span>
+          <ChipGroup options={SCALE_STEPS} value={prefs.scaleStep as (typeof SCALE_STEPS)[number]} onChange={(v) => setPrefs({ scaleStep: v })} label="步长" />
+        </div>
+        <AxisVecField label="缩放" value={t.scale} step={prefs.scaleStep} min={0.01} max={50} unit="×" onChange={setAxis('scale')} />
+        <Toggle checked={prefs.lockScale} onChange={(v) => setPrefs({ lockScale: v })} label="🔗 等比缩放（三个方向一起变）" />
+      </div>
+
+      <div className="tf-actions">
+        <button type="button" className="mini-btn" onClick={moveSelectedToOrigin} title="把物体放到世界原点 (0,0,0)">
+          🎯 移到原点
+        </button>
+        <button type="button" className="mini-btn" onClick={snapSelectedToGrid} title={`位置对齐到 ${prefs.gridSize} 格的网格`}>
+          🧲 对齐网格
+        </button>
+        <button type="button" className="mini-btn" onClick={() => resetRotation(obj.id)}>
+          ↺ 旋转归零
+        </button>
+        <button type="button" className="mini-btn" onClick={() => resetScale(obj.id)}>
+          ↺ 缩放复原
+        </button>
+      </div>
+      <div className="hint">
+        ⌨️ 选中后用 <b>方向键</b> 或 <b>W A S D</b> 移动，<b>Shift</b> 一次走 10 倍，<b>PageUp / PageDown</b> 上下。
+      </div>
+    </Section>
+  );
+}
+
 export function PropertyPanel() {
   const selectedIds = useStore((s) => s.selectedIds);
   const objects = useStore((s) => s.project.objects);
@@ -167,6 +357,9 @@ export function PropertyPanel() {
           <button type="button" className="primary-btn" onClick={groupSelected}>
             组合成一个角色
           </button>
+          <button type="button" className="act-btn wide" onClick={() => store.set({ showSaveTemplate: true })}>
+            ⭐ 把它们保存为模板
+          </button>
           <ul className="sel-list">
             {selected.map((o) => (
               <li key={o.id}>
@@ -182,7 +375,6 @@ export function PropertyPanel() {
   const obj = selected[0];
   const patch = (p: Partial<SceneObject>, key: string) => updateObject(obj.id, p, { coalesce: `${key}-${obj.id}` });
   const childCount = objects.filter((o) => o.parentId === obj.id).length;
-  const uniform = obj.scale[0] === obj.scale[1] && obj.scale[1] === obj.scale[2];
 
   return (
     <div className="side-panel props">
@@ -201,9 +393,9 @@ export function PropertyPanel() {
         {obj.kind === 'group' && ` · 包含 ${childCount} 个零件`}
       </div>
 
-      {obj.kind === 'box' && (
+      {isPaintable(obj.kind) && (
         <button type="button" className="go-btn paint" onClick={() => store.set({ mode: 'paint' })}>
-          🎨 在方块上画画
+          🎨 在{obj.kind === 'box' ? '方块' : '表面'}上画画
         </button>
       )}
       {!obj.parentId && (
@@ -216,26 +408,18 @@ export function PropertyPanel() {
         </button>
       )}
 
+      <TemplateButtons obj={obj} />
+
       <GeometryFields obj={obj} />
 
-      <Section title="📍 位置和方向">
-        <Vec3Field label="位置" value={obj.position} onChange={(v) => patch({ position: v }, 'pos')} />
-        <Vec3Field label="旋转（度）" value={obj.rotation} step={15} onChange={(v) => patch({ rotation: v }, 'rot')} />
-        {uniform ? (
-          <NumberField
-            label="整体缩放"
-            value={obj.scale[0]}
-            step={0.1}
-            min={0.01}
-            max={50}
-            onChange={(v) => patch({ scale: [v, v, v] }, 'scale')}
-          />
-        ) : null}
-        <details className="advanced">
-          <summary>分别缩放 X / Y / Z</summary>
-          <Vec3Field label="缩放" value={obj.scale} step={0.1} min={0.01} max={50} onChange={(v) => patch({ scale: v }, 'scale')} />
-        </details>
-      </Section>
+      <TransformEditor obj={obj} objects={objects} />
+
+      {obj.kind === 'group' && (
+        <Section title="🎨 整个组合统一换色">
+          <ColorField value={groupColor(obj, objects)} onChange={(c) => colorizeGroup(obj.id, c)} />
+          <div className="hint">会把组合里所有零件变成同一种颜色；想单独改某个零件，在左边列表里选中它。</div>
+        </Section>
+      )}
 
       {obj.kind !== 'group' && (
         <Section title="🎨 颜色">

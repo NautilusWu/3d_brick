@@ -45,3 +45,20 @@ describe('项目数据读写', () => {
     expect(() => normalizeProject({ app: 'shapecraft-3d', version: 99, objects: [] })).toThrow(/更新版本/);
   });
 });
+
+describe('曲面绘画数据', () => {
+  it('球的“表面”绘画会被保存，长方体不接受“表面”，线段不接受任何绘画', () => {
+    const p = createEmptyProject('t');
+    const ball = createObject('sphere', { faces: { surface: 'data:image/png;base64,QQ==' } });
+    const raw = JSON.parse(JSON.stringify(p));
+    raw.objects = [
+      ball,
+      { ...createObject('box'), faces: { surface: 'data:image/png;base64,QQ==', front: 'data:image/png;base64,Qg==' } },
+      { ...createObject('line'), faces: { surface: 'data:image/png;base64,QQ==' } },
+    ];
+    const back = normalizeProject(raw);
+    expect(back.objects[0].faces).toEqual({ surface: 'data:image/png;base64,QQ==' });
+    expect(back.objects[1].faces).toEqual({ front: 'data:image/png;base64,Qg==' });
+    expect(back.objects[2].faces).toBeUndefined();
+  });
+});

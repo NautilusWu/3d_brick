@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type {
-  FaceName,
+  PaintSlot,
   GeometryParams,
   ObjectKind,
   Project,
@@ -10,6 +10,8 @@ import type {
 } from '../types/scene';
 import { createEmptyProject, createObject, descendantIds, MAX_OBJECTS, uid } from './factory';
 import { centroid, fromMatrix, toMatrix } from './transforms';
+import { footprintRadius } from './footprint';
+import { AUTO_PLACE_RINGS } from './world';
 import { disposeObjectTextures } from '../texture/faceTextures';
 
 /* ------------------------- 一个极小的状态容器 ------------------------- */
@@ -41,13 +43,82 @@ export interface Toast {
 
 export type RunState = 'idle' | 'running' | 'stopped';
 
+/** 编辑器偏好（保存在浏览器里，不属于作品） */
+export interface EditorPrefs {
+  /** 属性面板显示世界坐标还是局部坐标 */
+  coordSpace: 'world' | 'local';
+  /** 位置的调整步长（键盘移动也用它） */
+  moveStep: number;
+  rotateStep: number;
+  scaleStep: number;
+  /** 键盘方向键 / WASD 控制：移动物体，还是转动相机 */
+  keyTarget: 'object' | 'camera';
+  /** WASD 移动的平面：水平面（X-Z）或竖直面（X-Y） */
+  movePlane: 'xz' | 'xy';
+  showAxes: boolean;
+  showGrid: boolean;
+  /** 网格间距（也是吸附的步长） */
+  gridSize: number;
+  /** 缩放时三个方向一起变 */
+  lockScale: boolean;
+}
+
+export const MOVE_STEPS = [0.1, 0.25, 1, 10] as const;
+export const ROTATE_STEPS = [1, 15, 45, 90] as const;
+export const SCALE_STEPS = [0.01, 0.1, 0.5] as const;
+export const GRID_SIZES = [0.25, 0.5, 1, 2] as const;
+
+export const DEFAULT_PREFS: EditorPrefs = {
+  coordSpace: 'local',
+  moveStep: 0.25,
+  rotateStep: 15,
+  scaleStep: 0.1,
+  keyTarget: 'object',
+  movePlane: 'xz',
+  showAxes: true,
+  showGrid: true,
+  gridSize: 0.5,
+  lockScale: true,
+};
+
+const PREFS_KEY = 'shapecraft:prefs';
+
+/** 读取偏好：只接受合法的值，坏数据用默认值 */
+export function sanitizePrefs(raw: unknown): EditorPrefs {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const pick = <T,>(v: unknown, allowed: readonly T[], d: T): T => (allowed.includes(v as T) ? (v as T) : d);
+  const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
+  const D = DEFAULT_PREFS;
+  return {
+    coordSpace: pick(r.coordSpace, ['world', 'local'] as const, D.coordSpace),
+    moveStep: pick(r.moveStep, MOVE_STEPS, D.moveStep as (typeof MOVE_STEPS)[number]),
+    rotateStep: pick(r.rotateStep, ROTATE_STEPS, D.rotateStep as (typeof ROTATE_STEPS)[number]),
+    scaleStep: pick(r.scaleStep, SCALE_STEPS, D.scaleStep as (typeof SCALE_STEPS)[number]),
+    keyTarget: pick(r.keyTarget, ['object', 'camera'] as const, D.keyTarget),
+    movePlane: pick(r.movePlane, ['xz', 'xy'] as const, D.movePlane),
+    showAxes: bool(r.showAxes, D.showAxes),
+    showGrid: bool(r.showGrid, D.showGrid),
+    gridSize: pick(r.gridSize, GRID_SIZES, D.gridSize as (typeof GRID_SIZES)[number]),
+    lockScale: bool(r.lockScale, D.lockScale),
+  };
+}
+
+function loadPrefs(): EditorPrefs {
+  try {
+    if (typeof localStorage === 'undefined') return DEFAULT_PREFS;
+    return sanitizePrefs(JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null'));
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
 export interface AppState {
   project: Project;
   selectedIds: string[];
   mode: WorkMode;
   transformMode: TransformMode;
   snap: boolean;
-  paintFace: FaceName;
+  paintFace: PaintSlot;
   /** 编程模式下正在编辑哪个角色 */
   codeTargetId: string | null;
   past: Project[];
@@ -61,6 +132,11 @@ export interface AppState {
   showOpen: boolean;
   guideOpen: boolean;
   lastSavedAt: number | null;
+  prefs: EditorPrefs;
+  showTemplates: boolean;
+  showSaveTemplate: boolean;
+  /** 正在编辑“我的模板”：场景里的哪个物体来自哪个模板 */
+  editingTemplate: { templateId: string; rootId: string } | null;
 }
 
 const HISTORY_LIMIT = 80;
@@ -83,7 +159,22 @@ export const store = createStore<AppState>({
   showOpen: false,
   guideOpen: true,
   lastSavedAt: null,
+  prefs: loadPrefs(),
+  showTemplates: false,
+  showSaveTemplate: false,
+  editingTemplate: null,
 });
+
+/** 修改编辑器偏好（立即保存到浏览器） */
+export function setPrefs(patch: Partial<EditorPrefs>) {
+  const prefs = { ...store.get().prefs, ...patch };
+  store.set({ prefs });
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    /* 存不下就算了，偏好不重要 */
+  }
+}
 
 export function useStore<R>(selector: (s: AppState) => R): R {
   return useSyncExternalStore(store.subscribe, () => selector(store.get()));
@@ -143,6 +234,29 @@ export function getObject(id: string | null | undefined): SceneObject | undefine
   return store.get().project.objects.find((o) => o.id === id);
 }
 
+/**
+ * 从中心向外一圈圈找一个离其它角色足够远的空位（x, z）。
+ * clearance：新东西自己的“半径”，大模板（比如城堡）需要更大的空地。
+ */
+export function findFreeSpot(objects: SceneObject[], clearance = 0.6): [number, number] {
+  const taken = objects.filter((o) => !o.parentId).map((o) => ({ p: o.position, r: footprintRadius(objects, o.id) }));
+  const GAP = 0.8;
+  const isFree = (x: number, z: number) =>
+    taken.every(({ p, r }) => Math.hypot(p[0] - x, p[2] - z) > Math.max(2.6, r + clearance + GAP));
+  const ringStep = Math.max(1.5, clearance);
+  for (let ring = 0; ring < AUTO_PLACE_RINGS; ring++) {
+    const r = ring * ringStep;
+    const steps = ring === 0 ? 1 : 8 + ring * 2;
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2 + Math.PI / 2; // 优先放在前面（靠近镜头）
+      const x = Math.round(Math.cos(a) * r * 2) / 2;
+      const z = Math.round(Math.sin(a) * r * 2) / 2;
+      if (isFree(x, z)) return [x, z];
+    }
+  }
+  return [0, 0];
+}
+
 export function addObject(
   kind: ObjectKind,
   opts: Parameters<typeof createObject>[1] = {},
@@ -155,23 +269,7 @@ export function addObject(
   const obj = createObject(kind, opts);
   // 新物体稍微错开，避免叠在一起
   if (!opts.position && !opts.parentId) {
-    // 从中心向外一圈圈找一个离其它物体足够远的空位
-    const taken = project.objects.filter((o) => !o.parentId).map((o) => o.position);
-    const isFree = (x: number, z: number) => taken.every((p) => Math.hypot(p[0] - x, p[2] - z) > 2.6);
-    let spot: [number, number] = [0, 0];
-    search: for (let ring = 0; ring < 12; ring++) {
-      const r = ring * 1.5;
-      const steps = ring === 0 ? 1 : 8 + ring * 2;
-      for (let i = 0; i < steps; i++) {
-        const a = (i / steps) * Math.PI * 2 + Math.PI / 2; // 优先放在前面（靠近镜头）
-        const x = Math.round(Math.cos(a) * r * 2) / 2;
-        const z = Math.round(Math.sin(a) * r * 2) / 2;
-        if (isFree(x, z)) {
-          spot = [x, z];
-          break search;
-        }
-      }
-    }
+    const spot = findFreeSpot(project.objects, footprintRadius([obj], obj.id));
     obj.position = [spot[0], obj.position[1], spot[1]];
   }
   commit((p) => ({ ...p, objects: [...p.objects, obj] }));
@@ -203,6 +301,11 @@ export function setProjectName(name: string) {
   commit((p) => ({ ...p, meta: { ...p.meta, name } }), { coalesce: 'project-name' });
 }
 
+/** 换舞台背景（可以撤销） */
+export function setBackdrop(backdrop: string) {
+  commit((p) => ({ ...p, stage: { ...p.stage, backdrop } }));
+}
+
 /* ------------------------------- 选择 ------------------------------- */
 
 export function select(id: string | null, additive = false) {
@@ -223,7 +326,7 @@ export function select(id: string | null, additive = false) {
 /* --------------------------- 删除 / 复制 --------------------------- */
 
 /** 去掉“祖先也被选中”的物体 */
-function topLevelSelection(objects: SceneObject[], ids: string[]): string[] {
+export function topLevelSelection(objects: SceneObject[], ids: string[]): string[] {
   const set = new Set(ids);
   const map = new Map(objects.map((o) => [o.id, o]));
   return ids.filter((id) => {

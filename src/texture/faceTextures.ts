@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { TEXTURE_SIZE } from './stickers';
+import type { PaintSlot } from '../types/scene';
+import { paintCanvasSize } from '../types/scene';
 
 /**
  * 方块表面纹理管理器。
@@ -37,12 +38,12 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-export function getFaceEntry(objectId: string, face: string): FaceTextureEntry {
+export function getFaceEntry(objectId: string, face: PaintSlot): FaceTextureEntry {
   const key = faceKey(objectId, face);
   let entry = registry.get(key);
   if (!entry) {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = TEXTURE_SIZE;
+    [canvas.width, canvas.height] = paintCanvasSize(face);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
@@ -57,8 +58,9 @@ export function composeNow(entry: FaceTextureEntry, color: string, layer: Canvas
   const ctx = entry.canvas.getContext('2d')!;
   ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = color;
-  ctx.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
-  if (layer) ctx.drawImage(layer, 0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
+  const { width, height } = entry.canvas;
+  ctx.fillRect(0, 0, width, height);
+  if (layer) ctx.drawImage(layer, 0, 0, width, height);
   entry.texture.needsUpdate = true;
 }
 
@@ -98,7 +100,7 @@ export function disposeObjectTextures(objectId: string) {
 }
 
 /** 绘画时实时刷新（取消尚未完成的图片加载） */
-export function composeLive(objectId: string, face: string, color: string, layer: HTMLCanvasElement) {
+export function composeLive(objectId: string, face: PaintSlot, color: string, layer: HTMLCanvasElement) {
   const entry = getFaceEntry(objectId, face);
   entry.token++;
   entry.color = color;
