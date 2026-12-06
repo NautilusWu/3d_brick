@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { GeometryParams, Vec3 } from '../types/scene';
 import { LOW_POLY_MAX, MIN_SEGMENTS, SMOOTH_SEGMENTS } from '../types/scene';
 import { sampleCurve } from './curves';
+import { buildRoadGeometry } from './road';
 
 const v3 = (p: Vec3) => new THREE.Vector3(p[0], p[1], p[2]);
 
@@ -96,7 +97,7 @@ export function buildGeometry(params: GeometryParams): BuiltGeometry {
     case 'line':
       return { geometry: buildPolylineGeometry([params.start, params.end], params.thickness, false) };
     case 'polyline':
-      return { geometry: buildPolylineGeometry(params.points, params.thickness, params.closed) };
+      return { geometry: params.road ? buildRoadGeometry(params, params.road) : buildPolylineGeometry(params.points, params.thickness, params.closed) };
     case 'curve': {
       const { points, error } = sampleCurve(params);
       if (error || points.length < 2) return { geometry: null, error: error ?? '曲线为空' };

@@ -1,4 +1,4 @@
-import type { GeometryParams, SceneObject, Vec3 } from '../types/scene';
+import type { GeometryParams, PolylineParams, SceneObject, Vec3 } from '../types/scene';
 import { isPaintable } from '../types/scene';
 import { getState, groupSelected, MOVE_STEPS, ROTATE_STEPS, SCALE_STEPS, setPrefs, store, updateObject, updateParams, useStore } from '../scene/store';
 import {
@@ -132,7 +132,20 @@ function GeometryFields({ obj }: { obj: SceneObject }) {
           <div className="hint">长度：{Math.hypot(p.end[0] - p.start[0], p.end[1] - p.start[1], p.end[2] - p.start[2]).toFixed(2)}</div>
         </Section>
       );
-    case 'polyline':
+    case 'polyline': {
+      const road = p.road;
+      const spans = p.points.length - (p.closed ? 0 : 1);
+      const editPoints = (points: Vec3[], closed: boolean, removed?: number) => {
+        const patch: Partial<PolylineParams> = { points, closed };
+        if (road) {
+          const last = points.length - (closed ? 0 : 1);
+          const boundary = (i: number) => removed !== undefined && i > removed ? i - 1 : i;
+          const from = Math.min(boundary(road.from), last - 1);
+          patch.road = { ...road, from, to: road.to === spans ? last : Math.min(last, Math.max(from + 1, boundary(road.to))) };
+        }
+        updateParams(obj.id, patch);
+      };
+      const limits = p.speedLimits ?? [];
       return (
         <Section
           title={`📍 折线的点（${p.points.length}）`}
@@ -140,10 +153,10 @@ function GeometryFields({ obj }: { obj: SceneObject }) {
             <button
               type="button"
               className="mini-btn"
-              disabled={p.points.length >= 50}
+              disabled={p.points.length >= (road ? 200 : 50)}
               onClick={() => {
                 const last = p.points[p.points.length - 1];
-                updateParams(obj.id, { points: [...p.points, [last[0] + 1, last[1], last[2]]] });
+                editPoints([...p.points, [last[0] + 1, last[1], last[2]]], p.closed);
               }}
             >
               ＋ 加一个点
@@ -165,17 +178,39 @@ function GeometryFields({ obj }: { obj: SceneObject }) {
                 type="button"
                 className="mini-btn danger"
                 disabled={p.points.length <= 2}
-                onClick={() => updateParams(obj.id, { points: p.points.filter((_, j) => j !== i) })}
+                onClick={() => editPoints(p.points.filter((_, j) => j !== i), p.closed, i)}
                 title="删除这个点"
               >
                 ✕
               </button>
             </div>
           ))}
-          {size('粗细', 'thickness', p.thickness, 0.01, 0.01, 1)}
-          <Toggle checked={p.closed} onChange={(v) => updateParams(obj.id, { closed: v })} label="首尾相连" />
+          {road
+            ? <NumberField label="路宽" value={road.width} min={0.1} max={50} onChange={(width) => set({ road: { ...road, width } }, 'road-width')} />
+            : size('粗细', 'thickness', p.thickness, 0.01, 0.01, 1)}
+          <Toggle checked={p.closed} onChange={(v) => editPoints(p.points, v)} label="首尾相连" />
+          {road && (
+            <Section title="分段限速">
+              {limits.map((zone, i) => {
+                const change = (key: keyof typeof zone, value: number) => {
+                  set({ speedLimits: limits.map((item, j) => j === i ? { ...item, [key]: value } : item) }, `limit-${i}-${key}`);
+                };
+                return (
+                  <div key={i} className="field-col">
+                    <NumberField label="起点 %" value={zone.from} min={0} max={zone.to - 0.01} onChange={(v) => change('from', v)} />
+                    <NumberField label="终点 %" value={zone.to} min={zone.from + 0.01} max={100} onChange={(v) => change('to', v)} />
+                    <NumberField label="格 / 秒" value={zone.speed} min={0.5} max={65} onChange={(v) => change('speed', v)} />
+                    <button type="button" className="mini-btn danger" onClick={() => updateParams(obj.id, { speedLimits: limits.filter((_, j) => j !== i) })}>删除限速</button>
+                  </div>
+                );
+              })}
+              <button type="button" className="mini-btn" disabled={limits.length >= 12}
+                onClick={() => updateParams(obj.id, { speedLimits: [...limits, { from: 0, to: 100, speed: 12 }] })}>＋ 添加限速</button>
+            </Section>
+          )}
         </Section>
       );
+    }
     case 'curve':
       return <CurveEditor obj={obj} />;
     case 'group':

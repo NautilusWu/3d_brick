@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
-import type { PaintSlot, SceneObject } from '../types/scene';
+import type { PaintSlot, PolylineParams, SceneObject } from '../types/scene';
 import { FACE_NAMES, isPaintable, resolvePaintSlot } from '../types/scene';
 import { buildGeometry, isLowPoly } from '../geometry/buildGeometry';
 import { getFaceEntry, syncFaceEntry } from '../texture/faceTextures';
@@ -261,6 +261,8 @@ function ObjectGeometry({
     <mesh geometry={built.geometry} castShadow receiveShadow {...handlers} {...paintHandlers}>
       {isPaintable(obj.kind) ? (
         <PaintableMaterials obj={obj} color={color} paintSlot={paintSlot} />
+      ) : obj.params.kind === 'polyline' && obj.params.road ? (
+        <RoadMaterials road={obj.params.road} spans={obj.params.points.length - (obj.params.closed ? 0 : 1)} color={color} />
       ) : (
         <meshStandardMaterial
           color={color}
@@ -272,6 +274,20 @@ function ObjectGeometry({
         />
       )}
     </mesh>
+  );
+}
+
+function RoadMaterials({ road, spans, color }: { road: NonNullable<PolylineParams['road']>; spans: number; color: string }) {
+  const partial = road.from > 0 || road.to < spans;
+  // Partial road surfaces overlap the main road at their junctions.
+  const top = { polygonOffset: partial, polygonOffsetFactor: -1, polygonOffsetUnits: -3 };
+  return (
+    <>
+      <meshStandardMaterial attach="material-0" color={color} roughness={0.92} {...top} />
+      <meshStandardMaterial attach="material-1" color="#f8efd7" {...top} />
+      <meshStandardMaterial attach="material-2" color="#647787" />
+      <meshStandardMaterial attach="material-3" color="#438f98" {...top} />
+    </>
   );
 }
 

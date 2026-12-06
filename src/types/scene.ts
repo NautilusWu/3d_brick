@@ -55,6 +55,8 @@ export interface PolylineParams {
   points: Vec3[];
   thickness: number;
   closed: boolean;
+  speedLimits?: { from: number; to: number; speed: number }[];
+  road?: { width: number; depth: number; from: number; to: number };
 }
 /** 参数曲线：x(t), y(t), z(t)。数学坐标中 z 朝上。 */
 export interface CurveParams {
@@ -198,6 +200,7 @@ export interface ProjectMeta {
 export interface StageSettings {
   /** 背景预设 id，见 scene/stage.ts */
   backdrop: string;
+  camera?: { position: Vec3; target: Vec3 };
 }
 
 export interface Project {

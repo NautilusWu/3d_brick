@@ -15,6 +15,7 @@ import { saveNow } from './TopBar';
 import { exportGLB, exportSTL, STL_MM_PER_UNIT } from '../storage/exportModel';
 import { isMuted, setMuted } from '../runtime/sound';
 import { Toggle } from '../ui/fields';
+import { listFolderProjects, loadFolderProject } from '../storage/folderProjects';
 
 export function ToastView() {
   const t = useStore((s) => s.toast);
@@ -94,15 +95,66 @@ export function OpenDialog() {
   const project = useStore((s) => s.project);
   const [, force] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
+  const folderRequest = useRef<AbortController | null>(null);
+  const [folderFiles, setFolderFiles] = useState<string[]>([]);
+  const [folderStatus, setFolderStatus] = useState('');
+  const [openingFile, setOpeningFile] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const request = new AbortController();
+    folderRequest.current = request;
+    setFolderFiles([]);
+    setFolderStatus('正在读取 mywork…');
+    setOpeningFile(null);
+    listFolderProjects(request.signal).then((files) => {
+      if (request.signal.aborted) return;
+      setFolderFiles(files);
+      setFolderStatus(files.length ? '' : 'mywork 文件夹里还没有作品文件。');
+    }).catch((error: unknown) => {
+      if (!request.signal.aborted) setFolderStatus(error instanceof Error ? error.message : '无法读取 mywork');
+    });
+    return () => {
+      request.abort();
+      folderRequest.current = null;
+    };
+  }, [open]);
+
   if (!open) return null;
-  const close = () => store.set({ showOpen: false });
+  const close = () => {
+    folderRequest.current?.abort();
+    store.set({ showOpen: false });
+  };
   const list = listSavedProjects();
+
+  function openProject(p: typeof project, message: string) {
+    if (!confirmLeave()) return;
+    resetProject();
+    loadProject(p);
+    close();
+    store.set({ mode: 'build' });
+    toast(`${message}“${p.meta.name}”`, 'success');
+  }
+
+  async function openFolderFile(name: string) {
+    const request = folderRequest.current;
+    if (!request || openingFile) return;
+    setOpeningFile(name);
+    try {
+      const p = await loadFolderProject(name, request.signal);
+      if (!request.signal.aborted) openProject(p, '打开了');
+    } catch (error) {
+      if (!request.signal.aborted) toast(`打开失败：${error instanceof Error ? error.message : error}`, 'error');
+    } finally {
+      if (!request.signal.aborted) setOpeningFile(null);
+    }
+  }
 
   return (
     <Modal title="📂 我的作品" onClose={close}>
       <div className="open-actions">
         <button type="button" className="primary-btn" onClick={saveNow}>
-          💾 保存当前作品
+          💾 保存到浏览器
         </button>
         <button type="button" className="act-btn" onClick={() => exportProjectFile(project)}>
           ⬇️ 导出文件（.json）
@@ -151,19 +203,30 @@ export function OpenDialog() {
             if (!file) return;
             try {
               const p = await importProjectFile(file);
-              if (!confirmLeave()) return;
-              resetProject();
-              loadProject(p);
-              store.set({ showOpen: false, mode: 'build' });
-              toast(`导入了“${p.meta.name}”`, 'success');
+              openProject(p, '导入了');
             } catch (err) {
               toast(`导入失败：${err instanceof Error ? err.message : err}`, 'error');
             }
           }}
         />
       </div>
-      <div className="saved-list">
-        {list.length === 0 && <div className="empty-tip">还没有保存过作品。点“保存当前作品”试试吧！</div>}
+      <section className="saved-list" aria-label="作品文件夹">
+        <h3 className="tpl-h">📁 项目文件夹 · mywork</h3>
+        {folderStatus && <div className="empty-tip">{folderStatus}</div>}
+        {folderFiles.map((name) => (
+          <div key={name} className="saved-item">
+            <div className="saved-info">
+              <b>{name.slice(0, -'.shapecraft.json'.length)}</b>
+            </div>
+            <button type="button" className="act-btn" disabled={openingFile !== null} onClick={() => void openFolderFile(name)}>
+              {openingFile === name ? '打开中…' : '打开'}
+            </button>
+          </div>
+        ))}
+      </section>
+      <section className="saved-list" aria-label="浏览器里的作品">
+        <h3 className="tpl-h">💾 浏览器里的作品</h3>
+        {list.length === 0 && <div className="empty-tip">这个浏览器里还没有保存过作品。</div>}
         {list.map((item) => (
           <div key={item.id} className={'saved-item' + (item.id === project.meta.id ? ' current' : '')}>
             <div className="saved-info">
@@ -179,11 +242,7 @@ export function OpenDialog() {
               onClick={() => {
                 try {
                   const p = loadProjectFromLibrary(item.id);
-                  if (!confirmLeave()) return;
-                  resetProject();
-                  loadProject(p);
-                  store.set({ showOpen: false, mode: 'build' });
-                  toast(`打开了“${p.meta.name}”`, 'success');
+                  openProject(p, '打开了');
                 } catch (err) {
                   toast(`打开失败：${err instanceof Error ? err.message : err}`, 'error');
                 }
@@ -205,7 +264,7 @@ export function OpenDialog() {
             </button>
           </div>
         ))}
-      </div>
+      </section>
     </Modal>
   );
 }

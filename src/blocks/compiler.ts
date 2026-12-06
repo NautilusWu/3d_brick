@@ -117,6 +117,12 @@ function compileStmt(b: BlockJson, ctx: CompileContext): Stmt | null {
   switch (b.type) {
     case 'motion_forward':
       return { k: 'forward', dist: E('STEPS', 1) };
+    case 'motion_drive_lap':
+      return { k: 'driveLap', route: String(b.fields?.ROUTE ?? '').slice(0, 80), start: E('START'), speed: E('SPEED', 10), offset: E('OFFSET'), terrain: b.fields?.TERRAIN === true || b.fields?.TERRAIN === 'TRUE' };
+    case 'motion_arc':
+      return { k: 'arc', radius: E('RADIUS', 3), angle: E('ANGLE', 360), speed: E('SPEED', 3) };
+    case 'motion_tumble':
+      return { k: 'tumble', dist: E('STEPS', 1), height: E('HEIGHT'), drop: E('DROP'), deg: E('DEG', 360) };
     case 'motion_up':
       return { k: 'up', dist: E('DIST', 1) };
     case 'motion_turn':

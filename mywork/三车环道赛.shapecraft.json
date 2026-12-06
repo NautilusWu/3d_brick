@@ -1,0 +1,5401 @@
+{
+  "version": 1,
+  "app": "shapecraft-3d",
+  "meta": {
+    "id": "proj_mx9ybqeytv3vc143",
+    "name": "三车环道赛",
+    "createdAt": 1796447277178,
+    "updatedAt": 1796447277178,
+    "guide": [
+      "点 ▶ 运行。红、蓝、黄三辆赛车会沿各自的车道绕圈，每次经过黑白线就完成一圈。",
+      "点 🧩 编程，选一辆赛车。它会一直重复「沿圆弧行驶」，转弯 360 度就是一整圈。",
+      "试着改一辆车的速度，再点 ▶ 运行，看看哪辆车最先跑完一圈。点 ⟲ 重置可以回到起点。"
+    ]
+  },
+  "objects": [
+    {
+      "id": "group_mx9ybqeyloxpm89",
+      "name": "1 号红色赛车",
+      "kind": "group",
+      "params": {
+        "kind": "group"
+      },
+      "position": [
+        -1.6452133065434662,
+        0.125,
+        1.0280433726124174
+      ],
+      "rotation": [
+        0,
+        32,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#8ce99a",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": null,
+      "script": {
+        "workspace": {
+          "blocks": {
+            "languageVersion": 0,
+            "blocks": [
+              {
+                "type": "event_run",
+                "x": 20,
+                "y": 20,
+                "next": {
+                  "block": {
+                    "type": "control_forever",
+                    "inputs": {
+                      "DO": {
+                        "block": {
+                          "type": "motion_arc",
+                          "inputs": {
+                            "RADIUS": {
+                              "shadow": {
+                                "type": "math_number",
+                                "fields": {
+                                  "NUM": 1.94
+                                }
+                              }
+                            },
+                            "ANGLE": {
+                              "shadow": {
+                                "type": "math_number",
+                                "fields": {
+                                  "NUM": 360
+                                }
+                              }
+                            },
+                            "SPEED": {
+                              "shadow": {
+                                "type": "math_number",
+                                "fields": {
+                                  "NUM": 2.9
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "box_mx9ybqeynpr6t90",
+      "name": "车身",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.43,
+        "height": 0.16,
+        "depth": 0.89
+      },
+      "position": [
+        0,
+        0.17,
+        -0.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e64850",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyj0a3w91",
+      "name": "车头",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.23,
+        "height": 0.12,
+        "depth": 0.39
+      },
+      "position": [
+        0,
+        0.15,
+        0.38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e64850",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey3ydoy92",
+      "name": "前翼",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.62,
+        "height": 0.055,
+        "depth": 0.15
+      },
+      "position": [
+        0,
+        0.106,
+        0.56
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e64850",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyy84d193",
+      "name": "车头条纹",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.075,
+        "height": 0.012,
+        "depth": 0.31
+      },
+      "position": [
+        0,
+        0.217,
+        0.38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyh57q694",
+      "name": "座舱",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.25,
+        "height": 0.075,
+        "depth": 0.28
+      },
+      "position": [
+        0,
+        0.25,
+        -0.08
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#182330",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyn8aeg95",
+      "name": "尾翼支架",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.15,
+        "height": 0.22,
+        "depth": 0.1
+      },
+      "position": [
+        0,
+        0.26,
+        -0.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#182330",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeykzkx496",
+      "name": "尾翼",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.63,
+        "height": 0.055,
+        "depth": 0.21
+      },
+      "position": [
+        0,
+        0.36,
+        -0.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e64850",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeynn9vm97",
+      "name": "尾翼条纹",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.47,
+        "height": 0.01,
+        "depth": 0.065
+      },
+      "position": [
+        0,
+        0.392,
+        -0.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "sphere_mx9ybqeyfzg1r98",
+      "name": "车手头盔",
+      "kind": "sphere",
+      "params": {
+        "kind": "sphere",
+        "radius": 0.085,
+        "segments": 16
+      },
+      "position": [
+        0,
+        0.338,
+        -0.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyfjkw099",
+      "name": "左前轮胎",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.14,
+        "radiusBottom": 0.14,
+        "height": 0.12,
+        "segments": 18
+      },
+      "position": [
+        -0.28,
+        0.14,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#1b2029",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyjtcd2100",
+      "name": "左前轮毂",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.076,
+        "radiusBottom": 0.076,
+        "height": 0.016,
+        "segments": 18
+      },
+      "position": [
+        -0.343,
+        0.14,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#b9c9d7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeywo5ql101",
+      "name": "左后轮胎",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.14,
+        "radiusBottom": 0.14,
+        "height": 0.12,
+        "segments": 18
+      },
+      "position": [
+        -0.28,
+        0.14,
+        -0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#1b2029",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyb3msm102",
+      "name": "左后轮毂",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.076,
+        "radiusBottom": 0.076,
+        "height": 0.016,
+        "segments": 18
+      },
+      "position": [
+        -0.343,
+        0.14,
+        -0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#b9c9d7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeydzv2j103",
+      "name": "右前轮胎",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.14,
+        "radiusBottom": 0.14,
+        "height": 0.12,
+        "segments": 18
+      },
+      "position": [
+        0.28,
+        0.14,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#1b2029",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqey53ad5104",
+      "name": "右前轮毂",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.076,
+        "radiusBottom": 0.076,
+        "height": 0.016,
+        "segments": 18
+      },
+      "position": [
+        0.343,
+        0.14,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#b9c9d7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyojbw9105",
+      "name": "右后轮胎",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.14,
+        "radiusBottom": 0.14,
+        "height": 0.12,
+        "segments": 18
+      },
+      "position": [
+        0.28,
+        0.14,
+        -0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#1b2029",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyracg1106",
+      "name": "右后轮毂",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.076,
+        "radiusBottom": 0.076,
+        "height": 0.016,
+        "segments": 18
+      },
+      "position": [
+        0.343,
+        0.14,
+        -0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#b9c9d7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyloxpm89",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "group_mx9ybqeyuxci5107",
+      "name": "2 号蓝色赛车",
+      "kind": "group",
+      "params": {
+        "kind": "group"
+      },
+      "position": [
+        2.0223573298341018,
+        0.125,
+        1.6969592895724643
+      ],
+      "rotation": [
+        0,
+        140,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#748ffc",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": null,
+      "script": {
+        "workspace": {
+          "blocks": {
+            "languageVersion": 0,
+            "blocks": [
+              {
+                "type": "event_run",
+                "x": 20,
+                "y": 20,
+                "next": {
+                  "block": {
+                    "type": "control_forever",
+                    "inputs": {
+                      "DO": {
+                        "block": {
+                          "type": "motion_arc",
+                          "inputs": {
+                            "RADIUS": {
+                              "shadow": {
+                                "type": "math_number",
+                                "fields": {
+                                  "NUM": 2.64
+                                }
+                              }
+                            },
+                            "ANGLE": {
+                              "shadow": {
+                                "type": "math_number",
+                                "fields": {
+                                  "NUM": 360
+                                }
+                              }
+                            },
+                            "SPEED": {
+                              "shadow": {
+                                "type": "math_number",
+                                "fields": {
+                                  "NUM": 4.3
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "box_mx9ybqeyvalmt108",
+      "name": "车身",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.43,
+        "height": 0.16,
+        "depth": 0.89
+      },
+      "position": [
+        0,
+        0.17,
+        -0.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#249bea",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyi7a79109",
+      "name": "车头",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.23,
+        "height": 0.12,
+        "depth": 0.39
+      },
+      "position": [
+        0,
+        0.15,
+        0.38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#249bea",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyc5rww110",
+      "name": "前翼",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.62,
+        "height": 0.055,
+        "depth": 0.15
+      },
+      "position": [
+        0,
+        0.106,
+        0.56
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#249bea",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyl8wau111",
+      "name": "车头条纹",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.075,
+        "height": 0.012,
+        "depth": 0.31
+      },
+      "position": [
+        0,
+        0.217,
+        0.38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyjuu3a112",
+      "name": "座舱",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.25,
+        "height": 0.075,
+        "depth": 0.28
+      },
+      "position": [
+        0,
+        0.25,
+        -0.08
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#182330",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeykvkge113",
+      "name": "尾翼支架",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.15,
+        "height": 0.22,
+        "depth": 0.1
+      },
+      "position": [
+        0,
+        0.26,
+        -0.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#182330",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyiwqh8114",
+      "name": "尾翼",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.63,
+        "height": 0.055,
+        "depth": 0.21
+      },
+      "position": [
+        0,
+        0.36,
+        -0.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#249bea",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeymeop1115",
+      "name": "尾翼条纹",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.47,
+        "height": 0.01,
+        "depth": 0.065
+      },
+      "position": [
+        0,
+        0.392,
+        -0.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "sphere_mx9ybqeyvh09l116",
+      "name": "车手头盔",
+      "kind": "sphere",
+      "params": {
+        "kind": "sphere",
+        "radius": 0.085,
+        "segments": 16
+      },
+      "position": [
+        0,
+        0.338,
+        -0.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyn2oz5117",
+      "name": "左前轮胎",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.14,
+        "radiusBottom": 0.14,
+        "height": 0.12,
+        "segments": 18
+      },
+      "position": [
+        -0.28,
+        0.14,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#1b2029",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyuesmf118",
+      "name": "左前轮毂",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.076,
+        "radiusBottom": 0.076,
+        "height": 0.016,
+        "segments": 18
+      },
+      "position": [
+        -0.343,
+        0.14,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#b9c9d7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqey306um119",
+      "name": "左后轮胎",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.14,
+        "radiusBottom": 0.14,
+        "height": 0.12,
+        "segments": 18
+      },
+      "position": [
+        -0.28,
+        0.14,
+        -0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#1b2029",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyf47pf120",
+      "name": "左后轮毂",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.076,
+        "radiusBottom": 0.076,
+        "height": 0.016,
+        "segments": 18
+      },
+      "position": [
+        -0.343,
+        0.14,
+        -0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#b9c9d7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyjmumk121",
+      "name": "右前轮胎",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.14,
+        "radiusBottom": 0.14,
+        "height": 0.12,
+        "segments": 18
+      },
+      "position": [
+        0.28,
+        0.14,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#1b2029",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyq39r0122",
+      "name": "右前轮毂",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.076,
+        "radiusBottom": 0.076,
+        "height": 0.016,
+        "segments": 18
+      },
+      "position": [
+        0.343,
+        0.14,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#b9c9d7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyrkw8e123",
+      "name": "右后轮胎",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.14,
+        "radiusBottom": 0.14,
+        "height": 0.12,
+        "segments": 18
+      },
+      "position": [
+        0.28,
+        0.14,
+        -0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#1b2029",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyie0j6124",
+      "name": "右后轮毂",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.076,
+        "radiusBottom": 0.076,
+        "height": 0.016,
+        "segments": 18
+      },
+      "position": [
+        0.343,
+        0.14,
+        -0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#b9c9d7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeyuxci5107",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "group_mx9ybqeynwfho125",
+      "name": "3 号黄色赛车",
+      "kind": "group",
+      "params": {
+        "kind": "group"
+      },
+      "position": [
+        1.0321167612123248,
+        0.125,
+        -3.1765287644258127
+      ],
+      "rotation": [
+        0,
+        252,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f783ac",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": null,
+      "script": {
+        "workspace": {
+          "blocks": {
+            "languageVersion": 0,
+            "blocks": [
+              {
+                "type": "event_run",
+                "x": 20,
+                "y": 20,
+                "next": {
+                  "block": {
+                    "type": "control_forever",
+                    "inputs": {
+                      "DO": {
+                        "block": {
+                          "type": "motion_arc",
+                          "inputs": {
+                            "RADIUS": {
+                              "shadow": {
+                                "type": "math_number",
+                                "fields": {
+                                  "NUM": 3.34
+                                }
+                              }
+                            },
+                            "ANGLE": {
+                              "shadow": {
+                                "type": "math_number",
+                                "fields": {
+                                  "NUM": 360
+                                }
+                              }
+                            },
+                            "SPEED": {
+                              "shadow": {
+                                "type": "math_number",
+                                "fields": {
+                                  "NUM": 5.8
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "box_mx9ybqey7m1mq126",
+      "name": "车身",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.43,
+        "height": 0.16,
+        "depth": 0.89
+      },
+      "position": [
+        0,
+        0.17,
+        -0.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#ffca38",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey3s0sv127",
+      "name": "车头",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.23,
+        "height": 0.12,
+        "depth": 0.39
+      },
+      "position": [
+        0,
+        0.15,
+        0.38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#ffca38",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyc9zk0128",
+      "name": "前翼",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.62,
+        "height": 0.055,
+        "depth": 0.15
+      },
+      "position": [
+        0,
+        0.106,
+        0.56
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#ffca38",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeya6odj129",
+      "name": "车头条纹",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.075,
+        "height": 0.012,
+        "depth": 0.31
+      },
+      "position": [
+        0,
+        0.217,
+        0.38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyu83zq130",
+      "name": "座舱",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.25,
+        "height": 0.075,
+        "depth": 0.28
+      },
+      "position": [
+        0,
+        0.25,
+        -0.08
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#182330",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyddrxq131",
+      "name": "尾翼支架",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.15,
+        "height": 0.22,
+        "depth": 0.1
+      },
+      "position": [
+        0,
+        0.26,
+        -0.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#182330",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey8dea2132",
+      "name": "尾翼",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.63,
+        "height": 0.055,
+        "depth": 0.21
+      },
+      "position": [
+        0,
+        0.36,
+        -0.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#ffca38",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeykwxea133",
+      "name": "尾翼条纹",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.47,
+        "height": 0.01,
+        "depth": 0.065
+      },
+      "position": [
+        0,
+        0.392,
+        -0.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "sphere_mx9ybqeyg059j134",
+      "name": "车手头盔",
+      "kind": "sphere",
+      "params": {
+        "kind": "sphere",
+        "radius": 0.085,
+        "segments": 16
+      },
+      "position": [
+        0,
+        0.338,
+        -0.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqey2raao135",
+      "name": "左前轮胎",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.14,
+        "radiusBottom": 0.14,
+        "height": 0.12,
+        "segments": 18
+      },
+      "position": [
+        -0.28,
+        0.14,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#1b2029",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeymbh5k136",
+      "name": "左前轮毂",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.076,
+        "radiusBottom": 0.076,
+        "height": 0.016,
+        "segments": 18
+      },
+      "position": [
+        -0.343,
+        0.14,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#b9c9d7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeykxojn137",
+      "name": "左后轮胎",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.14,
+        "radiusBottom": 0.14,
+        "height": 0.12,
+        "segments": 18
+      },
+      "position": [
+        -0.28,
+        0.14,
+        -0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#1b2029",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqey7frrv138",
+      "name": "左后轮毂",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.076,
+        "radiusBottom": 0.076,
+        "height": 0.016,
+        "segments": 18
+      },
+      "position": [
+        -0.343,
+        0.14,
+        -0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#b9c9d7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyszqjj139",
+      "name": "右前轮胎",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.14,
+        "radiusBottom": 0.14,
+        "height": 0.12,
+        "segments": 18
+      },
+      "position": [
+        0.28,
+        0.14,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#1b2029",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqey2qbke140",
+      "name": "右前轮毂",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.076,
+        "radiusBottom": 0.076,
+        "height": 0.016,
+        "segments": 18
+      },
+      "position": [
+        0.343,
+        0.14,
+        0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#b9c9d7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyw6hok141",
+      "name": "右后轮胎",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.14,
+        "radiusBottom": 0.14,
+        "height": 0.12,
+        "segments": 18
+      },
+      "position": [
+        0.28,
+        0.14,
+        -0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#1b2029",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeys4uvr142",
+      "name": "右后轮毂",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 0.076,
+        "radiusBottom": 0.076,
+        "height": 0.016,
+        "segments": 18
+      },
+      "position": [
+        0.343,
+        0.14,
+        -0.36
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#b9c9d7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqeynwfho125",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "group_mx9ybqey29kda1",
+      "name": "三车道环形赛车场",
+      "kind": "group",
+      "params": {
+        "kind": "group"
+      },
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#4dabf7",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": null,
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqey5xooy2",
+      "name": "外圈白边",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 3.82,
+        "radiusBottom": 3.82,
+        "height": 0.11,
+        "segments": 64
+      },
+      "position": [
+        0,
+        0.055,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f5f6ee",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyaoq1w3",
+      "name": "沥青路面",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 3.73,
+        "radiusBottom": 3.73,
+        "height": 0.125,
+        "segments": 64
+      },
+      "position": [
+        0,
+        0.0625,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#333a46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyuh2wr4",
+      "name": "内圈白边",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 1.58,
+        "radiusBottom": 1.58,
+        "height": 0.135,
+        "segments": 64
+      },
+      "position": [
+        0,
+        0.0675,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f5f6ee",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "cylinder_mx9ybqeyh85i25",
+      "name": "内场草坪",
+      "kind": "cylinder",
+      "params": {
+        "kind": "cylinder",
+        "radiusTop": 1.5,
+        "radiusBottom": 1.5,
+        "height": 0.145,
+        "segments": 64
+      },
+      "position": [
+        0,
+        0.0725,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#449453",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyzf39v6",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -2.29,
+        0.131,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey7oifu7",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -2.1779194223159015,
+        0.131,
+        0.7076489171186295
+      ],
+      "rotation": [
+        0,
+        18,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey3teo58",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -1.8526489171186298,
+        0.131,
+        1.3460282277497635
+      ],
+      "rotation": [
+        0,
+        36,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeymir1q9",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -1.3460282277497635,
+        0.131,
+        1.8526489171186298
+      ],
+      "rotation": [
+        0,
+        54,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyn0n8v10",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -0.7076489171186297,
+        0.131,
+        2.1779194223159015
+      ],
+      "rotation": [
+        0,
+        72,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeytfvv111",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        0.7076489171186294,
+        0.131,
+        2.177919422315902
+      ],
+      "rotation": [
+        0,
+        108,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey75jxy12",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        1.3460282277497633,
+        0.131,
+        1.8526489171186298
+      ],
+      "rotation": [
+        0,
+        126,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyxvfwo13",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        1.8526489171186293,
+        0.131,
+        1.3460282277497637
+      ],
+      "rotation": [
+        0,
+        144,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyp038114",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        2.1779194223159015,
+        0.131,
+        0.7076489171186298
+      ],
+      "rotation": [
+        0,
+        162,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey9u9z115",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        2.29,
+        0.131,
+        2.804441170047439e-16
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeygp6ta16",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        2.1779194223159015,
+        0.131,
+        -0.7076489171186303
+      ],
+      "rotation": [
+        0,
+        198,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeynvmzx17",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        1.8526489171186298,
+        0.131,
+        -1.3460282277497633
+      ],
+      "rotation": [
+        0,
+        216,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyftjeo18",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        1.3460282277497637,
+        0.131,
+        -1.8526489171186293
+      ],
+      "rotation": [
+        0,
+        234,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey4hahw19",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        0.70764891711863,
+        0.131,
+        -2.1779194223159015
+      ],
+      "rotation": [
+        0,
+        252,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey1a04720",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        4.206661755071158e-16,
+        0.131,
+        -2.29
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyja7rq21",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -0.7076489171186292,
+        0.131,
+        -2.177919422315902
+      ],
+      "rotation": [
+        0,
+        288,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeypa86o22",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -1.346028227749763,
+        0.131,
+        -1.85264891711863
+      ],
+      "rotation": [
+        0,
+        306,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeysd2ht23",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -1.8526489171186293,
+        0.131,
+        -1.346028227749764
+      ],
+      "rotation": [
+        0,
+        324,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyoywvk24",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -2.1779194223159015,
+        0.131,
+        -0.7076489171186301
+      ],
+      "rotation": [
+        0,
+        342,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey3kv1s25",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -2.99,
+        0.131,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey12adf26",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -2.8436589837225092,
+        0.131,
+        0.9239608131810928
+      ],
+      "rotation": [
+        0,
+        18,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyb6hi327",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -2.418960813181093,
+        0.131,
+        1.7574779043544948
+      ],
+      "rotation": [
+        0,
+        36,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey4z03j28",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -1.7574779043544948,
+        0.131,
+        2.418960813181093
+      ],
+      "rotation": [
+        0,
+        54,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyvwdpu29",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -0.9239608131810929,
+        0.131,
+        2.8436589837225092
+      ],
+      "rotation": [
+        0,
+        72,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeys32cz30",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        0.9239608131810926,
+        0.131,
+        2.8436589837225097
+      ],
+      "rotation": [
+        0,
+        108,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeybi1ug31",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        1.7574779043544946,
+        0.131,
+        2.418960813181093
+      ],
+      "rotation": [
+        0,
+        126,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyi164g32",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        2.418960813181093,
+        0.131,
+        1.7574779043544952
+      ],
+      "rotation": [
+        0,
+        144,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyftx6233",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        2.8436589837225092,
+        0.131,
+        0.9239608131810931
+      ],
+      "rotation": [
+        0,
+        162,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyee5f434",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        2.99,
+        0.131,
+        3.661693929450586e-16
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeytduf335",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        2.8436589837225092,
+        0.131,
+        -0.9239608131810938
+      ],
+      "rotation": [
+        0,
+        198,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyx7emx36",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        2.418960813181093,
+        0.131,
+        -1.7574779043544946
+      ],
+      "rotation": [
+        0,
+        216,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyryy4737",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        1.7574779043544952,
+        0.131,
+        -2.418960813181093
+      ],
+      "rotation": [
+        0,
+        234,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeym914638",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        0.9239608131810932,
+        0.131,
+        -2.8436589837225092
+      ],
+      "rotation": [
+        0,
+        252,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyx0f6z39",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        5.492540894175879e-16,
+        0.131,
+        -2.99
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey57ip540",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -0.9239608131810922,
+        0.131,
+        -2.8436589837225097
+      ],
+      "rotation": [
+        0,
+        288,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeypcy8441",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -1.7574779043544941,
+        0.131,
+        -2.4189608131810934
+      ],
+      "rotation": [
+        0,
+        306,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey4kxs242",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -2.418960813181093,
+        0.131,
+        -1.7574779043544955
+      ],
+      "rotation": [
+        0,
+        324,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeynvz0943",
+      "name": "车道虚线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.024,
+        "height": 0.009,
+        "depth": 0.24
+      },
+      "position": [
+        -2.8436589837225092,
+        0.131,
+        -0.9239608131810935
+      ],
+      "rotation": [
+        0,
+        342,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#e3e7df",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyc617944",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        -3.77,
+        0.118,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#df3f46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyv60h645",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        -3.6415403651097877,
+        0.118,
+        0.9757478000365032
+      ],
+      "rotation": [
+        0,
+        15,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f6efdb",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyy4vb946",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        -3.264915772267334,
+        0.118,
+        1.8849999999999998
+      ],
+      "rotation": [
+        0,
+        30,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#df3f46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey2peoq47",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        -2.6657925650732843,
+        0.118,
+        2.665792565073284
+      ],
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f6efdb",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeydghcu48",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        -1.8850000000000005,
+        0.118,
+        3.2649157722673334
+      ],
+      "rotation": [
+        0,
+        60,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#df3f46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeylpwtr49",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        -0.9757478000365032,
+        0.118,
+        3.6415403651097877
+      ],
+      "rotation": [
+        0,
+        75,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f6efdb",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyirxsl50",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        -2.3084592163927607e-16,
+        0.118,
+        3.77
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#df3f46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyydtnc51",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        0.9757478000365036,
+        0.118,
+        3.6415403651097877
+      ],
+      "rotation": [
+        0,
+        105,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f6efdb",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyaaciq52",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        1.8849999999999991,
+        0.118,
+        3.264915772267334
+      ],
+      "rotation": [
+        0,
+        120,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#df3f46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyfni5v53",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        2.665792565073284,
+        0.118,
+        2.6657925650732843
+      ],
+      "rotation": [
+        0,
+        135,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f6efdb",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeynhkyk54",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        3.264915772267334,
+        0.118,
+        1.8849999999999998
+      ],
+      "rotation": [
+        0,
+        150,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#df3f46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey3enxq55",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        3.6415403651097873,
+        0.118,
+        0.9757478000365042
+      ],
+      "rotation": [
+        0,
+        165,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f6efdb",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey375ji56",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        3.77,
+        0.118,
+        4.616918432785521e-16
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#df3f46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey4pqre57",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        3.641540365109788,
+        0.118,
+        -0.9757478000365017
+      ],
+      "rotation": [
+        0,
+        195,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f6efdb",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey2imky58",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        3.2649157722673334,
+        0.118,
+        -1.8850000000000005
+      ],
+      "rotation": [
+        0,
+        210,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#df3f46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey3hym559",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        2.6657925650732848,
+        0.118,
+        -2.665792565073284
+      ],
+      "rotation": [
+        0,
+        225,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f6efdb",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyevutw60",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        1.8850000000000018,
+        0.118,
+        -3.264915772267333
+      ],
+      "rotation": [
+        0,
+        240,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#df3f46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyy6geg61",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        0.9757478000365027,
+        0.118,
+        -3.6415403651097877
+      ],
+      "rotation": [
+        0,
+        255,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f6efdb",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey5tihi62",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        6.925377649178282e-16,
+        0.118,
+        -3.77
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#df3f46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeylzqqb63",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        -0.9757478000365046,
+        0.118,
+        -3.6415403651097873
+      ],
+      "rotation": [
+        0,
+        285,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f6efdb",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeytvbv664",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        -1.8850000000000005,
+        0.118,
+        -3.2649157722673334
+      ],
+      "rotation": [
+        0,
+        300,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#df3f46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyhpqiq65",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        -2.6657925650732834,
+        0.118,
+        -2.6657925650732848
+      ],
+      "rotation": [
+        0,
+        315,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f6efdb",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeybnlgj66",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        -3.2649157722673325,
+        0.118,
+        -1.8850000000000018
+      ],
+      "rotation": [
+        0,
+        330,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#df3f46",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyk5sbm67",
+      "name": "红白路肩",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.09,
+        "height": 0.025,
+        "depth": 0.78
+      },
+      "position": [
+        -3.6415403651097877,
+        0.118,
+        -0.975747800036503
+      ],
+      "rotation": [
+        0,
+        345,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f6efdb",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey9orx968",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        -0.085,
+        0.133,
+        1.695
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey4ddym69",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        0.085,
+        0.133,
+        1.695
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#17232e",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyog87r70",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        -0.085,
+        0.133,
+        1.925
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#17232e",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyqzu2971",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        0.085,
+        0.133,
+        1.925
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey3ap4j72",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        -0.085,
+        0.133,
+        2.1550000000000002
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey3a8lg73",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        0.085,
+        0.133,
+        2.1550000000000002
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#17232e",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyqalux74",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        -0.085,
+        0.133,
+        2.3850000000000002
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#17232e",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeykejch75",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        0.085,
+        0.133,
+        2.3850000000000002
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyydxex76",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        -0.085,
+        0.133,
+        2.615
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey8wzc677",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        0.085,
+        0.133,
+        2.615
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#17232e",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey5un4s78",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        -0.085,
+        0.133,
+        2.845
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#17232e",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyflsby79",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        0.085,
+        0.133,
+        2.845
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyef5en80",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        -0.085,
+        0.133,
+        3.075
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyc57mt81",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        0.085,
+        0.133,
+        3.075
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#17232e",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeydgwzl82",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        -0.085,
+        0.133,
+        3.305
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#17232e",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyio0yj83",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        0.085,
+        0.133,
+        3.305
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey4hegm84",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        -0.085,
+        0.133,
+        3.535
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f7f8ef",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyw41pz85",
+      "name": "起终点棋盘线",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.17,
+        "height": 0.012,
+        "depth": 0.23
+      },
+      "position": [
+        0.085,
+        0.133,
+        3.535
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#17232e",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyiqnfy86",
+      "name": "赛场领奖台",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.54,
+        "height": 0.27,
+        "depth": 0.58
+      },
+      "position": [
+        -0.57,
+        0.28,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#a1b0be",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqey3ft3g87",
+      "name": "赛场领奖台",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.54,
+        "height": 0.43,
+        "depth": 0.58
+      },
+      "position": [
+        0,
+        0.36,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#f5bd45",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    },
+    {
+      "id": "box_mx9ybqeyec9r388",
+      "name": "赛场领奖台",
+      "kind": "box",
+      "params": {
+        "kind": "box",
+        "width": 0.54,
+        "height": 0.19,
+        "depth": 0.58
+      },
+      "position": [
+        0.57,
+        0.24,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "color": "#cb8156",
+      "material": {
+        "roughness": 0.55,
+        "metalness": 0.05,
+        "opacity": 1
+      },
+      "visible": true,
+      "parentId": "group_mx9ybqey29kda1",
+      "faces": {},
+      "expressions": [],
+      "script": null
+    }
+  ],
+  "stage": {
+    "backdrop": "grass"
+  }
+}

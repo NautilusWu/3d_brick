@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as Blockly from 'blockly/core';
-import { registerBlocks, setCharacterProvider, setCustomExpressionProvider, shapecraftTheme, TOOLBOX } from '../blocks/blockDefs';
+import { registerBlocks, setCharacterProvider, setCustomExpressionProvider, setRouteProvider, shapecraftTheme, TOOLBOX } from '../blocks/blockDefs';
 import { compileWorkspace } from '../blocks/compiler';
 import { findFaceBox, KIND_EMOJI } from '../scene/factory';
 import { getState, store, updateObject, useStore } from '../scene/store';
@@ -89,6 +89,9 @@ export function CodeWorkspace() {
   // 创建工作区
   useEffect(() => {
     registerBlocks();
+    setRouteProvider(() => getState().project.objects
+      .filter((o) => o.params.kind === 'polyline' && o.params.closed && o.params.points.length >= 3)
+      .map((o) => [o.name, o.id]));
     const div = divRef.current!;
     const ws = Blockly.inject(div, {
       toolbox: TOOLBOX,

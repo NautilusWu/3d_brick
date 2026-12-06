@@ -1,6 +1,7 @@
-import type { Project, SceneObject } from '../types/scene';
+import type { Project, SceneObject, Vec3 } from '../types/scene';
 import { createEmptyProject, createObject, curveFromPreset } from './factory';
 import { expressionDataURL } from '../texture/stickers';
+import { footballDataURL } from '../texture/football';
 
 /* ---------------------- 用代码描述 Blockly 工作区 ---------------------- */
 
@@ -48,6 +49,8 @@ const say = (text: string, secs?: number) =>
     : blk('looks_say_for', { fields: { TEXT: text }, inputs: { SECS: num(secs) } });
 const sound = (id: string) => blk('sound_play', { fields: { SOUND: id } });
 const forward = (n: number) => blk('motion_forward', { inputs: { STEPS: num(n) } });
+const tumble = (steps: number, degrees: number, height = 0, drop = 0) =>
+  blk('motion_tumble', { inputs: { STEPS: num(steps), DEG: num(degrees), HEIGHT: num(height), DROP: num(drop) } });
 const broadcast = (msg: string) => blk('event_broadcast', { fields: { MSG: msg } });
 
 function onKey(key: string, x: number, y: number, body: B[]): B {
@@ -248,6 +251,193 @@ export function gemGameExample(): Project {
   return p;
 }
 
+/** 示例 5：足球撞破砖墙（滚动、碰撞、广播和翻滚） */
+export function footballWallExample(): Project {
+  const impact = '砖墙散开';
+  const radius = 0.46;
+  const travel = 6.3;
+  const hit = { id: 'wall-hit', name: '墙已撞破' };
+  const hitVar = { VAR: { id: hit.id } };
+  const ball = createObject('sphere', {
+    name: '足球',
+    params: { kind: 'sphere', radius },
+    position: [0, radius, 2.9],
+    rotation: [0, 180, 0],
+    color: '#ffffff',
+    faces: { surface: footballDataURL() },
+    script: {
+      workspace: {
+        variables: [hit],
+        ...workspace(
+          hat('event_run', 20, 20, [wait(0.45), tumble(travel, Math.round(travel / radius * 180 / Math.PI))]),
+          onTouch(20, 240, [
+            blk('control_if', {
+              inputs: {
+                COND: { block: blk('logic_compare', {
+                  fields: { OP: 'EQ' },
+                  inputs: { A: { block: blk('variables_get', { fields: hitVar }) }, B: num(0) },
+                }) },
+                DO: { block: chain([
+                  blk('variables_set', { fields: hitVar, inputs: { VALUE: num(1) } }),
+                  sound('drum'),
+                  broadcast(impact),
+                ]) },
+              },
+            }),
+          ]),
+        ),
+      },
+    },
+  });
+
+  const bricks: SceneObject[] = [];
+  const colors = ['#b95742', '#cf7555', '#d48765', '#bd624b'];
+  for (let row = 0; row < 4; row++) {
+    const courses = row % 2 === 0 ? [1, 1, 1, 1, 1] : [0.5, 1, 1, 1, 1, 0.5];
+    const y = 0.22 + row * 0.47;
+    let edge = -2.5;
+    for (const [column, width] of courses.entries()) {
+      const x = edge + width / 2;
+      edge += width;
+      const yaw = 180 - x * 19 + (column % 2 === 0 ? 6 : -6);
+      // 角色朝飞散方向，砖块在组合内反向转回去，开场时仍排成直墙。
+      const brick = createObject('group', {
+        name: `砖块 ${row + 1}-${column + 1}`,
+        position: [x, y, -1.3],
+        rotation: [0, yaw, 0],
+        script: {
+          workspace: workspace(onMessage(impact, 20, 20, [
+            wait(0.025 * (row + Math.abs(x))),
+            tumble(2.5 + row * 0.48 + (column % 3) * 0.34, 360, 0.75 + row * 0.22, y - 0.22),
+          ])),
+        },
+      });
+      bricks.push(brick, createObject('box', {
+        name: '红砖',
+        parentId: brick.id,
+        params: { kind: 'box', width: width - 0.035, height: 0.44, depth: 0.44 },
+        position: [0, 0, 0],
+        rotation: [0, -yaw, 0],
+        color: colors[(row * 3 + column) % colors.length],
+      }));
+    }
+  }
+
+  const p = project('足球撞破砖墙', [ball, ...bricks], [
+    '点 ▶ 运行。足球会滚向砖墙，撞上时发出一声响，砖块会翻飞出去！',
+    '点 🧩 编程，选中「足球」。它的「当碰到其他角色」积木会广播「砖墙散开」。',
+    '选一块砖，看看它收到消息后怎样翻滚。可以改一改距离或高度，再运行看看效果。',
+    '点 ⟲ 重置，把足球和砖墙恢复到开场的位置。',
+  ]);
+  p.stage = { backdrop: 'grass' };
+  return p;
+}
+
+function raceBox(name: string, color: string, position: Vec3, dimensions: Vec3, parentId: string, yaw = 0) {
+  const [width, height, depth] = dimensions;
+  return createObject('box', {
+    name, color, position, parentId, rotation: [0, yaw, 0],
+    params: { kind: 'box', width, height, depth },
+  });
+}
+
+function raceCar(name: string, color: string, radius: number, yaw: number, speed: number): SceneObject[] {
+  const angle = yaw * Math.PI / 180;
+  const root = createObject('group', {
+    name, position: [-radius * Math.cos(angle), 0.125, radius * Math.sin(angle)], rotation: [0, yaw, 0],
+    script: {
+      workspace: workspace(hat('event_run', 20, 20, [
+        blk('control_forever', { inputs: { DO: { block: blk('motion_arc', {
+          inputs: { RADIUS: num(radius), ANGLE: num(360), SPEED: num(speed) },
+        }) } } }),
+      ])),
+    },
+  });
+  const body = (label: string, paint: string, at: Vec3, dimensions: Vec3) =>
+    raceBox(label, paint, at, dimensions, root.id);
+  const parts = [
+    body('车身', color, [0, 0.17, -0.04], [0.43, 0.16, 0.89]),
+    body('车头', color, [0, 0.15, 0.38], [0.23, 0.12, 0.39]),
+    body('前翼', color, [0, 0.106, 0.56], [0.62, 0.055, 0.15]),
+    body('车头条纹', '#f7f8ef', [0, 0.217, 0.38], [0.075, 0.012, 0.31]),
+    body('座舱', '#182330', [0, 0.25, -0.08], [0.25, 0.075, 0.28]),
+    body('尾翼支架', '#182330', [0, 0.26, -0.45], [0.15, 0.22, 0.1]),
+    body('尾翼', color, [0, 0.36, -0.45], [0.63, 0.055, 0.21]),
+    body('尾翼条纹', '#f7f8ef', [0, 0.392, -0.45], [0.47, 0.01, 0.065]),
+    createObject('sphere', {
+      name: '车手头盔', parentId: root.id, position: [0, 0.338, -0.1], color: '#f7f8ef',
+      params: { kind: 'sphere', radius: 0.085, segments: 16 },
+    }),
+  ];
+  for (const side of [-1, 1]) {
+    for (const [axle, z] of [['前', 0.36], ['后', -0.36]] as const) {
+      const label = (side < 0 ? '左' : '右') + axle;
+      for (const [part, x, r, depth, paint] of [
+        ['轮胎', 0.28, 0.14, 0.12, '#1b2029'],
+        ['轮毂', 0.343, 0.076, 0.016, '#b9c9d7'],
+      ] as const) {
+        parts.push(createObject('cylinder', {
+          name: label + part, color: paint, parentId: root.id,
+          position: [side * x, 0.14, z], rotation: [0, 0, 90],
+          params: { kind: 'cylinder', radiusTop: r, radiusBottom: r, height: depth, segments: 18 },
+        }));
+      }
+    }
+  }
+  return [root, ...parts];
+}
+
+export function circuitRaceExample(): Project {
+  const track = createObject('group', { name: '三车道环形赛车场' });
+  const objects = [track];
+  function surface(name: string, color: string, radius: number, top: number) {
+    objects.push(createObject('cylinder', {
+      name, color, parentId: track.id, position: [0, top / 2, 0],
+      params: { kind: 'cylinder', radiusTop: radius, radiusBottom: radius, height: top, segments: 64 },
+    }));
+  }
+  surface('外圈白边', '#f5f6ee', 3.82, 0.11);
+  surface('沥青路面', '#333a46', 3.73, 0.125);
+  surface('内圈白边', '#f5f6ee', 1.58, 0.135);
+  surface('内场草坪', '#449453', 1.5, 0.145);
+
+  for (const radius of [2.29, 2.99]) {
+    for (let i = 0; i < 20; i++) {
+      if (i === 5) continue; // 给起终点棋盘线留出空位
+      const yaw = i * 18;
+      const angle = yaw * Math.PI / 180;
+      objects.push(raceBox('车道虚线', '#e3e7df', [-radius * Math.cos(angle), 0.131, radius * Math.sin(angle)], [0.024, 0.009, 0.24], track.id, yaw));
+    }
+  }
+  for (let i = 0; i < 24; i++) {
+    const yaw = i * 15;
+    const angle = yaw * Math.PI / 180;
+    objects.push(raceBox('红白路肩', i % 2 ? '#f6efdb' : '#df3f46', [-3.77 * Math.cos(angle), 0.118, 3.77 * Math.sin(angle)], [0.09, 0.025, 0.78], track.id, yaw));
+  }
+  for (let row = 0; row < 9; row++) {
+    for (let column = 0; column < 2; column++) {
+      objects.push(raceBox('起终点棋盘线', (row + column) % 2 ? '#17232e' : '#f7f8ef',
+        [(column - 0.5) * 0.17, 0.133, 1.695 + row * 0.23], [0.17, 0.012, 0.23], track.id));
+    }
+  }
+  for (const [x, height, color] of [[-0.57, 0.27, '#a1b0be'], [0, 0.43, '#f5bd45'], [0.57, 0.19, '#cb8156']] as const) {
+    objects.push(raceBox('赛场领奖台', color, [x, 0.145 + height / 2, 0], [0.54, height, 0.58], track.id));
+  }
+  objects.unshift(
+    ...raceCar('1 号红色赛车', '#e64850', 1.94, 32, 2.9),
+    ...raceCar('2 号蓝色赛车', '#249bea', 2.64, 140, 4.3),
+    ...raceCar('3 号黄色赛车', '#ffca38', 3.34, 252, 5.8),
+  );
+
+  const p = project('三车环道赛', objects, [
+    '点 ▶ 运行。红、蓝、黄三辆赛车会沿各自的车道绕圈，每次经过黑白线就完成一圈。',
+    '点 🧩 编程，选一辆赛车。它会一直重复「沿圆弧行驶」，转弯 360 度就是一整圈。',
+    '试着改一辆车的速度，再点 ▶ 运行，看看哪辆车最先跑完一圈。点 ⟲ 重置可以回到起点。',
+  ]);
+  p.stage = { backdrop: 'grass' };
+  return p;
+}
+
 export interface ExampleEntry {
   id: string;
   title: string;
@@ -261,5 +451,7 @@ export const EXAMPLES: ExampleEntry[] = [
   { id: 'dance', title: '示例 2：让小怪兽跳舞', emoji: '💃', learn: '学习事件、重复循环和动作', create: danceExample },
   { id: 'spring', title: '示例 3：魔法弹簧', emoji: '🌀', learn: '用数学参数生成三维螺旋线', create: springExample },
   { id: 'gem', title: '示例 4：宝石大冒险', emoji: '💎', learn: '键盘控制、碰撞、广播消息、说话和声音', create: gemGameExample },
+  { id: 'football-wall', title: '示例 5：足球撞破砖墙', emoji: '⚽', learn: '足球滚动、碰撞检测和砖块翻飞', create: footballWallExample },
+  { id: 'circuit-race', title: '示例 6：三车环道赛', emoji: '🏎️', learn: '圆弧行驶、速度和循环', create: circuitRaceExample },
   { id: 'monster', title: '笑脸小怪兽', emoji: '👾', learn: '默认作品：建模 + 绘画 + 跳跃程序', create: monsterExample },
 ];

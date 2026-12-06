@@ -198,30 +198,53 @@ const FACE_NORMALS: Record<string, [number, number, number]> = {
 };
 
 /** 相机控制：“回到默认视角”按钮；绘画时自动转到正在画的那一面 */
+function overviewFit(distance: number, aspect: number) {
+  return distance > CAMERA_MAX_DISTANCE ? THREE.MathUtils.clamp(0.87 / aspect, 1, 2.6) : 1;
+}
+
 function CameraRig() {
   const camera = useThree((s) => s.camera);
+  const { width, height } = useThree((s) => s.size);
   const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update(): void } | null;
   const mode = useStore((s) => s.mode);
   const paintFace = useStore((s) => s.paintFace);
   const paintTarget = useStore((s) => (s.mode === 'paint' ? s.selectedIds[0] : undefined));
+  const projectId = useStore((s) => s.project.meta.id);
+  const stageCamera = useStore((s) => s.project.stage?.camera);
   const fly = useRef<{ pos: THREE.Vector3; target: THREE.Vector3; t: number } | null>(null);
+  const aspect = width / height;
+  const overview = useCallback(() => {
+    const pos = new THREE.Vector3(...(stageCamera?.position ?? [6, 5, 8]));
+    const target = new THREE.Vector3(...(stageCamera?.target ?? [0, 1, 0]));
+    const fit = overviewFit(pos.distanceTo(target), aspect);
+    return { pos: pos.sub(target).multiplyScalar(fit).add(target), target, t: 0 };
+  }, [aspect, stageCamera]);
 
   useEffect(() => {
     const onReset = () => {
-      fly.current = { pos: new THREE.Vector3(6, 5, 8), target: new THREE.Vector3(0, 1, 0), t: 0 };
+      fly.current = overview();
     };
     window.addEventListener('shapecraft:reset-camera', onReset);
     return () => window.removeEventListener('shapecraft:reset-camera', onReset);
-  }, []);
+  }, [overview]);
+
+  useEffect(() => {
+    if (!controls) return;
+    const start = overview();
+    camera.position.copy(start.pos);
+    controls.target.copy(start.target);
+    controls.update();
+    fly.current = null;
+  }, [camera, controls, overview, projectId]);
 
   // 离开绘画模式时回到默认视角
   const prevMode = useRef(mode);
   useEffect(() => {
     if (prevMode.current === 'paint' && mode !== 'paint') {
-      fly.current = { pos: new THREE.Vector3(6, 5, 8), target: new THREE.Vector3(0, 1, 0), t: 0 };
+      fly.current = overview();
     }
     prevMode.current = mode;
-  }, [mode]);
+  }, [mode, overview]);
 
   useEffect(() => {
     if (mode !== 'paint' || !paintTarget) return;
@@ -244,6 +267,14 @@ function CameraRig() {
   }, [mode, paintTarget, paintFace, camera]);
 
   useFrame((_, dt) => {
+    if (controls && camera instanceof THREE.PerspectiveCamera) {
+      // A distant overview needs enough depth precision to separate the roads and their markings.
+      const near = Math.max(0.1, Math.min(4, camera.position.distanceTo(controls.target) / 160));
+      if (Math.abs(camera.near - near) > 0.01) {
+        camera.near = near;
+        camera.updateProjectionMatrix();
+      }
+    }
     const f = fly.current;
     if (!f || !controls) return;
     f.t += dt;
@@ -342,10 +373,11 @@ function Stage() {
   const prefGrid = useStore((s) => s.prefs.showGrid);
   const gridSize = useStore((s) => s.prefs.gridSize);
   const b = getBackdrop(id);
-  // 有地面的舞台在试玩时隐藏网格，看起来更像真的场景
-  const showGrid = prefGrid && (mode !== 'play' || !b.ground);
+  // 自带地面或城区底图的舞台在试玩时隐藏网格。
+  const showGrid = prefGrid && (mode !== 'play' || (!b.ground && !b.hidePlayGrid));
   const baseFade = gridSize >= 1 ? 80 : 45;
   const camera = useThree((s) => s.camera);
+  const cameraViewHeight = useThree((s) => s.size.height);
   const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3 } | null;
   const fogRef = useRef<THREE.Fog>(null);
   const gridRef = useRef<THREE.Mesh>(null);
@@ -363,8 +395,19 @@ function Stage() {
       fog.near = d + Math.max(15, d * 0.75);
       fog.far = fog.near + Math.max(80, d * 2);
     }
-    const mat = gridRef.current?.material as THREE.ShaderMaterial | undefined;
+    const grid = gridRef.current;
+    if (!grid) return;
+    const mat = grid.material as THREE.ShaderMaterial;
     if (mat?.uniforms?.fadeDistance) mat.uniforms.fadeDistance.value = Math.max(baseFade, d * 1.8);
+    if (camera instanceof THREE.PerspectiveCamera) {
+      // Fade out lines when a grid cell becomes too small to read at this zoom.
+      const height = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+      const pixelsPerCell = gridSize * cameraViewHeight / height;
+      const strength = THREE.MathUtils.smoothstep(pixelsPerCell, 2, 5);
+      grid.visible = strength > 0;
+      mat.uniforms.cellThickness.value = 0.7 * strength;
+      mat.uniforms.sectionThickness.value = 1.2 * strength;
+    }
   });
 
   return (
@@ -458,7 +501,11 @@ function SunLight() {
 }
 
 function Controls() {
-  return <OrbitControls makeDefault target={[0, 1, 0]} maxPolarAngle={Math.PI * 0.495} minDistance={CAMERA_MIN_DISTANCE} maxDistance={CAMERA_MAX_DISTANCE} />;
+  const overview = useStore((s) => s.project.stage?.camera);
+  const { width, height } = useThree((s) => s.size);
+  const overviewDistance = overview ? new THREE.Vector3(...overview.position).distanceTo(new THREE.Vector3(...overview.target)) : 0;
+  const distance = overviewDistance * overviewFit(overviewDistance, width / height);
+  return <OrbitControls makeDefault target={[0, 1, 0]} maxPolarAngle={Math.PI * 0.495} minDistance={CAMERA_MIN_DISTANCE} maxDistance={Math.max(CAMERA_MAX_DISTANCE, distance * 1.4)} />;
 }
 
 /** 场景工具栏：坐标轴、网格、吸附、组合、键盘控制方式 */

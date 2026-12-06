@@ -56,6 +56,11 @@ export function setCharacterProvider(fn: () => { id: string; name: string }[]) {
   characterProvider = fn;
 }
 
+let routeProvider: () => [string, string][] = () => [];
+export function setRouteProvider(fn: () => [string, string][]) {
+  routeProvider = fn;
+}
+
 function characterOptions(withAny: boolean): () => [string, string][] {
   return () => {
     const opts: [string, string][] = withAny ? [['任何角色', ANY_CHARACTER]] : [];
@@ -191,6 +196,36 @@ export function registerBlocks() {
       tooltip: '朝着角色正面（脸）的方向移动',
     },
     {
+      type: 'motion_arc',
+      message0: '沿圆弧行驶 半径 %1 格，转弯 %2 度，速度 %3 格/秒',
+      args0: [
+        { type: 'input_value', name: 'RADIUS', check: 'Number' },
+        { type: 'input_value', name: 'ANGLE', check: 'Number' },
+        { type: 'input_value', name: 'SPEED', check: 'Number' },
+      ],
+      previousStatement: null,
+      nextStatement: null,
+      style: 'motion_blocks',
+      tooltip: '边行驶边转弯，360 度刚好一圈。正数向右转，负数向左转。',
+    },
+    {
+      type: 'motion_tumble',
+      message0: '向前翻滚 %1 格，转 %2 度',
+      args0: [
+        { type: 'input_value', name: 'STEPS', check: 'Number' },
+        { type: 'input_value', name: 'DEG', check: 'Number' },
+      ],
+      message1: '跃起 %1 格，落点比起点低 %2 格',
+      args1: [
+        { type: 'input_value', name: 'HEIGHT', check: 'Number' },
+        { type: 'input_value', name: 'DROP', check: 'Number' },
+      ],
+      previousStatement: null,
+      nextStatement: null,
+      style: 'motion_blocks',
+      tooltip: '边移动边翻滚。跃起和落差设为 0，就会在原地面的高度上滚动。',
+    },
+    {
       type: 'motion_up',
       message0: '向上移动 %1 步',
       args0: [{ type: 'input_value', name: 'DIST', check: 'Number' }],
@@ -311,6 +346,24 @@ export function registerBlocks() {
   ]);
 
   // 角色下拉菜单需要动态选项（场景里的其他角色）
+  Blockly.Blocks['motion_drive_lap'] = {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('沿路线').appendField(new Blockly.FieldDropdown(() => {
+        const routes = routeProvider();
+        return routes.length ? routes : [['（没有闭合折线）', '_none']];
+      }), 'ROUTE').appendField('开一圈');
+      this.appendValueInput('START').setCheck('Number').appendField('从百分之');
+      this.appendValueInput('SPEED').setCheck('Number').appendField('开始，最高速度');
+      this.appendValueInput('OFFSET').setCheck('Number').appendField('格/秒，横向偏移');
+      this.appendDummyInput().appendField('格');
+      this.appendDummyInput().appendField('跟随坡度').appendField(new Blockly.FieldCheckbox(false), 'TERRAIN');
+      this.setInputsInline(true);
+      this.setPreviousStatement(true);
+      this.setNextStatement(true);
+      this.setStyle('motion_blocks');
+      this.setTooltip('沿闭合折线开一圈，进弯减速。勾选「跟随坡度」时，车身沿路线起伏；横向偏移正数靠右。');
+    },
+  };
   Blockly.Blocks['sensing_touching'] = {
     init(this: Blockly.Block) {
       this.appendDummyInput()
@@ -411,6 +464,9 @@ export const TOOLBOX = {
       contents: [
         { kind: 'block', type: 'motion_jump', inputs: { HEIGHT: num(2) } },
         { kind: 'block', type: 'motion_forward', inputs: { STEPS: num(1) } },
+        { kind: 'block', type: 'motion_arc', inputs: { RADIUS: num(3), ANGLE: num(360), SPEED: num(3) } },
+        { kind: 'block', type: 'motion_drive_lap', inputs: { START: num(0), SPEED: num(10), OFFSET: num(0) } },
+        { kind: 'block', type: 'motion_tumble', inputs: { STEPS: num(2), DEG: num(360), HEIGHT: num(0), DROP: num(0) } },
         { kind: 'block', type: 'motion_up', inputs: { DIST: num(1) } },
         { kind: 'block', type: 'motion_turn', inputs: { DEG: num(90) } },
         { kind: 'block', type: 'motion_home' },

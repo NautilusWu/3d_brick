@@ -3,6 +3,7 @@ import { Runtime, type RuntimeHost } from '../src/runtime/executor';
 import type { Program } from '../src/runtime/program';
 import type { SceneObject } from '../src/types/scene';
 import { createObject } from '../src/scene/factory';
+import { Euler, Vector3 } from 'three';
 
 /** 假时钟：每一帧前进 50ms */
 function makeHost() {
@@ -69,6 +70,91 @@ describe('受控执行器', () => {
     expect(o.rotation[1]).toBeCloseTo(90);
     expect(o.position[0]).toBeCloseTo(2);
     expect(o.position[2]).toBeCloseTo(0);
+  });
+
+  it.each([1, -1])('圆弧沿对应方向转弯，连续整圈回到同一位置（方向 %i）', async (direction) => {
+    const quarter = { k: 'arc' as const, radius: n(2), angle: n(direction * 90), speed: n(30) };
+    const { rt, box, errors } = setup({
+      handlers: [
+        { event: 'run', body: [quarter] },
+        { event: 'click', body: [
+          { k: 'repeat', times: n(6), body: [{ ...quarter, angle: n(direction * 360) }] },
+        ] },
+      ],
+      variables: [],
+      warnings: [],
+    });
+    rt.fire('run');
+    await until(() => rt.threads === 0);
+    expect(rt.positionOf(box.id)[0]).toBeCloseTo(2 * direction);
+    expect(rt.positionOf(box.id)[2]).toBeCloseTo(2);
+    expect(rt.overrides.get(box.id)?.rotation[1]).toBe(90 * direction);
+    const start = [...rt.positionOf(box.id)];
+    rt.fire('click', box.id);
+    await until(() => rt.threads === 0);
+    expect(rt.positionOf(box.id)).toEqual(start);
+    expect(rt.overrides.get(box.id)?.rotation[1]).toBe(90 * direction);
+    expect(errors).toEqual([]);
+  });
+
+  it('闭合立体路线可跟随高度和俯仰，平面行驶仍保留角色原有高度', async () => {
+    let time = 0;
+    let nextFrame: (() => void) | undefined;
+    const errors: string[] = [];
+    const rt = new Runtime({
+      now: () => time,
+      frame: () => new Promise<void>((resolve) => { nextFrame = resolve; }),
+      onVisualChange: () => {},
+      onError: (error) => errors.push(error),
+      findFaceBox: () => undefined,
+    });
+    const car = createObject('group', { position: [0, 1, 0] });
+    const route = createObject('polyline', {
+      position: [0, 0, 0],
+      params: { kind: 'polyline', closed: true, thickness: 0.1, points: [[0, 0, 0], [10, 7, 0], [20, 7, 0], [20, 0, 15], [0, 0, 15]] },
+    });
+    const drive = { k: 'driveLap' as const, route: route.id, start: n(0), speed: n(20), offset: n(0) };
+    const programs = new Map<string, Program>([[car.id, {
+      handlers: [
+        { event: 'run', body: [{ ...drive, terrain: true }] },
+        { event: 'click', body: [drive] },
+      ],
+      variables: [], warnings: [],
+    }]]);
+    rt.start([car, route], programs);
+    const sampleLap = async () => {
+      let highest = -Infinity;
+      let steepestAscent = 0;
+      for (let i = 0; i < 200 && rt.threads; i++) {
+        for (let j = 0; j < 15; j++) await Promise.resolve();
+        const pose = rt.overrides.get(car.id);
+        if (pose) {
+          highest = Math.max(highest, pose.position[1]);
+          const [x, y, z] = pose.rotation.map(deg => deg * Math.PI / 180);
+          steepestAscent = Math.max(steepestAscent, new Vector3(0, 0, 1).applyEuler(new Euler(x, y, z)).y);
+        }
+        time += 100;
+        const frame = nextFrame;
+        nextFrame = undefined;
+        frame?.();
+      }
+      expect(rt.threads).toBe(0);
+      return { highest, steepestAscent };
+    };
+    rt.fire('run');
+    const hill = await sampleLap();
+    expect(hill.highest).toBeGreaterThan(7);
+    expect(hill.steepestAscent).toBeGreaterThan(0.4);
+    expect(rt.positionOf(car.id)).toEqual([0, 0.05, 0]);
+
+    rt.reset();
+    expect(rt.positionOf(car.id)).toEqual(car.position);
+    rt.start([car, route], programs);
+    rt.fire('click', car.id);
+    const flat = await sampleLap();
+    expect(flat.highest).toBe(1);
+    expect(flat.steepestAscent).toBe(0);
+    expect(errors).toEqual([]);
   });
 
   it('变量、循环与条件', async () => {

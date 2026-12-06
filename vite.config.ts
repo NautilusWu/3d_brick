@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { myWork } from './vite/myWork';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), myWork()],
   server: { port: 5173, host: 'localhost' },
   build: {
     chunkSizeWarningLimit: 2500,

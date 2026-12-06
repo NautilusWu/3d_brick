@@ -24,6 +24,9 @@ export type Expr =
 
 export type Stmt =
   | { k: 'forward'; dist: Expr }
+  | { k: 'driveLap'; route: string; start: Expr; speed: Expr; offset: Expr; terrain?: boolean }
+  | { k: 'arc'; radius: Expr; angle: Expr; speed: Expr }
+  | { k: 'tumble'; dist: Expr; height: Expr; drop: Expr; deg: Expr }
   | { k: 'up'; dist: Expr }
   | { k: 'turn'; deg: Expr }
   | { k: 'jump'; height: Expr }

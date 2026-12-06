@@ -1,6 +1,9 @@
 import type { SceneObject, Vec3 } from '../types/scene';
 import type { EventKind, Expr, Program, Stmt } from './program';
 import { EXPRESSION_ORIGINAL, LIMITS } from './program';
+import { drivingLine } from './drivingLine';
+import { worldMatrixOf } from '../scene/transforms';
+import { Euler, Quaternion, Vector3 } from 'three';
 
 /**
  * 受控执行器：逐条解释结构化指令，通过“覆盖层(overrides)”改变物体的
@@ -298,6 +301,98 @@ export class Runtime {
         await this.tween(ctx, clamp(0.25 + Math.abs(d) * 0.15, 0.25, 2.5), (k) => {
           const e = easeInOut(k);
           o.position = [lerp(from[0], to[0], e), lerp(from[1], to[1], e), lerp(from[2], to[2], e)];
+        });
+        break;
+      }
+      case 'driveLap': {
+        const route = this.objects.get(s.route);
+        if (route?.params.kind !== 'polyline' || !route.params.closed || route.params.points.length < 3 || this.objects.get(id)?.parentId) {
+          throw new Error('沿路线行驶需要场景根部的角色和一条闭合折线。');
+        }
+        const matrix = worldMatrixOf([...this.objects.values()], route.id);
+        const points = route.params.points.map(p => new Vector3(...p).applyMatrix4(matrix).toArray() as Vec3);
+        const speed = clamp(this.evalExpr(s.speed, ctx), 0.5, s.terrain ? 65 : 30);
+        const line = drivingLine(points, speed, route.params.speedLimits);
+        if (!line) throw new Error('这条折线太短，无法行驶。');
+        const start = line.length * clamp(this.evalExpr(s.start, ctx), 0, 100) / 100;
+        const offset = clamp(this.evalExpr(s.offset, ctx), -5, 5);
+        const o = this.ov(id);
+        const [pitch, , roll] = o.rotation;
+        const y = o.position[1];
+        const rad = Math.PI / 180;
+        const heading = new Euler(0, 0, 0, 'YXZ');
+        const rotation = new Euler();
+        const quaternion = new Quaternion();
+        const place = (distance: number) => {
+          const p = line.pose(distance, offset);
+          o.position = [p.x, s.terrain ? p.y + 0.05 : y, p.z];
+          if (s.terrain) {
+            heading.set(p.pitch * rad, p.yaw * rad, 0);
+            rotation.setFromQuaternion(quaternion.setFromEuler(heading));
+            o.rotation = [rotation.x / rad, rotation.y / rad, rotation.z / rad];
+          } else {
+            o.rotation = [pitch, p.yaw, roll];
+          }
+        };
+        let distance = 0;
+        let last = this.host.now();
+        place(start);
+        while (distance < line.length) {
+          await this.host.frame();
+          this.check(ctx);
+          const now = this.host.now();
+          const dt = clamp((now - last) / 1000, 0, 0.1);
+          last = now;
+          distance = Math.min(line.length, distance + line.speed(start + distance) * dt);
+          place(distance === line.length ? start : start + distance);
+        }
+        break;
+      }
+      case 'arc': {
+        const radius = clamp(this.evalExpr(s.radius, ctx), 0.1, 50);
+        const angle = clamp(this.evalExpr(s.angle, ctx), -360, 360);
+        const speed = clamp(this.evalExpr(s.speed, ctx), 0.25, 30);
+        if (angle === 0) break;
+        const o = this.ov(id);
+        const [x, y, z] = o.position;
+        const [pitch, yaw, roll] = o.rotation;
+        const rad = Math.PI / 180;
+        const sweep = angle * rad;
+        const signedRadius = radius * Math.sign(angle);
+        const start = yaw * rad;
+        const centerX = x + signedRadius * Math.cos(start);
+        const centerZ = z - signedRadius * Math.sin(start);
+        await this.tween(ctx, Math.abs(radius * sweep) / speed, (k) => {
+          if (k === 1 && Math.abs(angle) === 360) {
+            o.position = [x, y, z];
+            o.rotation = [pitch, yaw, roll];
+            return;
+          }
+          const heading = start + sweep * k;
+          o.position = [centerX - signedRadius * Math.cos(heading), y, centerZ + signedRadius * Math.sin(heading)];
+          o.rotation = [pitch, yaw + angle * k, roll];
+        });
+        break;
+      }
+      case 'tumble': {
+        const dist = clamp(this.evalExpr(s.dist, ctx), -LIMITS.maxDistance, LIMITS.maxDistance);
+        const height = clamp(this.evalExpr(s.height, ctx), 0, 20);
+        const drop = clamp(this.evalExpr(s.drop, ctx), -LIMITS.maxDistance, LIMITS.maxDistance);
+        const deg = clamp(this.evalExpr(s.deg, ctx), -3600, 3600);
+        const o = this.ov(id);
+        const [x, y, z] = o.position;
+        const [pitch, yaw, roll] = o.rotation;
+        const radians = (yaw * Math.PI) / 180;
+        const dx = Math.sin(radians);
+        const dz = Math.cos(radians);
+        await this.tween(ctx, clamp(0.35 + Math.abs(dist) * 0.17, 0.35, 2.5), (k) => {
+          const progress = height > 0 ? k : easeInOut(k);
+          o.position = [
+            x + dx * dist * progress,
+            y - drop * progress + 4 * height * k * (1 - k),
+            z + dz * dist * progress,
+          ];
+          o.rotation = [pitch + dz * deg * progress, yaw, roll - dx * deg * progress];
         });
         break;
       }

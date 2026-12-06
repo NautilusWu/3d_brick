@@ -41,6 +41,26 @@ function normalizeParams(kind: ObjectKind, raw: unknown): GeometryParams {
     }
   }
   if (kind === 'curve' && typeof raw.preset === 'string') out.preset = raw.preset;
+  if (kind === 'polyline') {
+    const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+    if (Array.isArray(raw.speedLimits)) {
+      out.speedLimits = raw.speedLimits.slice(0, 12).filter(isObj).flatMap((zone) => {
+        const from = clamp(finite(zone.from, 0), 0, 100);
+        const to = clamp(finite(zone.to, 100), 0, 100);
+        return from < to ? [{ from, to, speed: clamp(finite(zone.speed, 10), 0.5, 65) }] : [];
+      });
+    }
+    if (isObj(raw.road)) {
+      const last = (out.points as Vec3[]).length - (out.closed ? 0 : 1);
+      const from = clamp(Math.round(finite(raw.road.from, 0)), 0, last - 1);
+      out.road = {
+        width: clamp(finite(raw.road.width, 10), 0.1, 50),
+        depth: clamp(finite(raw.road.depth, 0.5), 0.05, 10),
+        from,
+        to: clamp(Math.round(finite(raw.road.to, last)), from + 1, last),
+      };
+    }
+  }
   if ((kind === 'sphere' || kind === 'cylinder' || kind === 'cone') && typeof raw.segments === 'number' && Number.isFinite(raw.segments)) {
     out.segments = Math.max(3, Math.min(64, Math.round(raw.segments)));
   }
@@ -111,6 +131,7 @@ export function normalizeProject(raw: unknown): Project {
     }
   }
   const now = Date.now();
+  const camera = isObj(raw.stage) && isObj(raw.stage.camera) ? raw.stage.camera : null;
   return {
     version: PROJECT_VERSION,
     app: 'shapecraft-3d',
@@ -122,7 +143,12 @@ export function normalizeProject(raw: unknown): Project {
       guide: Array.isArray(meta.guide) ? meta.guide.filter((g) => typeof g === 'string').slice(0, 12) : undefined,
     },
     objects: unique,
-    ...(isObj(raw.stage) && isBackdropId(raw.stage.backdrop) ? { stage: { backdrop: raw.stage.backdrop } } : {}),
+    ...(isObj(raw.stage) && isBackdropId(raw.stage.backdrop) ? {
+      stage: {
+        backdrop: raw.stage.backdrop,
+        ...(camera ? { camera: { position: vec3(camera.position, [6, 5, 8]), target: vec3(camera.target, [0, 1, 0]) } } : {}),
+      },
+    } : {}),
   };
 }
 

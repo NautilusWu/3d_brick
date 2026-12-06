@@ -192,6 +192,33 @@ input {
   background: #748ffc;
 }
 
+@media (max-width: 1100px) {
+  .app {
+    min-width: 760px;
+  }
+  .topbar {
+    gap: 7px;
+    padding: 8px;
+    flex-wrap: wrap;
+  }
+  .brand-text {
+    display: none;
+  }
+  .modes {
+    margin: 0;
+  }
+  .mode-btn, .tb-btn, .run-btn {
+    padding: 6px 7px;
+    white-space: nowrap;
+  }
+  .main > .left {
+    width: 176px;
+  }
+  .main > .right {
+    width: 212px;
+  }
+}
+
 /* ------------------------------ 主体布局 ------------------------------ */
 .main {
   flex: 1;
