@@ -1,7 +1,9 @@
 import type { GeometryParams, ObjectKind, Project, SceneObject, Vec3 } from '../types/scene';
 import { isPaintable, paintSlotsFor, PROJECT_VERSION } from '../types/scene';
 import { isBackdropId } from '../scene/stage';
-import { defaultParams, uid } from '../scene/factory';
+import { defaultParams, MAX_OBJECTS, uid } from '../scene/factory';
+import { imageTable, packProject, readImage, SHARED_IMAGE_VERSION } from './projectImages';
+import { isFileRevision, isProjectFilename, PROJECT_FILE_MAX_BYTES, type FolderFile } from './projectFile';
 
 /**
  * 项目读写：浏览器本地存储 + JSON 文件导入导出。
@@ -10,7 +12,6 @@ import { defaultParams, uid } from '../scene/factory';
 
 const KINDS: ObjectKind[] = ['box', 'sphere', 'cylinder', 'cone', 'line', 'polyline', 'curve', 'group'];
 const AUTOSAVE_KEY = 'shapecraft:autosave';
-const INDEX_KEY = 'shapecraft:projects';
 const PROJECT_PREFIX = 'shapecraft:project:';
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -18,7 +19,6 @@ const finite = (v: unknown, fb: number) => (typeof v === 'number' && Number.isFi
 const vec3 = (v: unknown, fb: Vec3): Vec3 =>
   Array.isArray(v) && v.length === 3 ? [finite(v[0], fb[0]), finite(v[1], fb[1]), finite(v[2], fb[2])] : fb;
 const str = (v: unknown, fb: string, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : fb);
-const isDataUrl = (v: unknown): v is string => typeof v === 'string' && v.startsWith('data:image/');
 
 function normalizeParams(kind: ObjectKind, raw: unknown): GeometryParams {
   const d = defaultParams(kind) as unknown as Record<string, unknown>;
@@ -67,7 +67,7 @@ function normalizeParams(kind: ObjectKind, raw: unknown): GeometryParams {
   return out as unknown as GeometryParams;
 }
 
-export function normalizeObject(raw: unknown): SceneObject | null {
+export function normalizeObject(raw: unknown, images?: readonly string[]): SceneObject | null {
   if (!isObj(raw)) return null;
   const kind = KINDS.includes(raw.kind as ObjectKind) ? (raw.kind as ObjectKind) : null;
   if (!kind) return null;
@@ -92,15 +92,23 @@ export function normalizeObject(raw: unknown): SceneObject | null {
   };
   if (isPaintable(kind)) {
     obj.faces = {};
-    if (isObj(raw.faces)) for (const f of paintSlotsFor(kind)) if (isDataUrl(raw.faces[f])) obj.faces[f] = raw.faces[f] as string;
+    if (isObj(raw.faces)) {
+      for (const slot of paintSlotsFor(kind)) {
+        const data = readImage(raw.faces[slot], images);
+        if (data) obj.faces[slot] = data;
+      }
+    }
   }
   if (kind === 'box') {
-    obj.expressions = Array.isArray(raw.expressions)
-      ? raw.expressions
-          .filter((e): e is Record<string, unknown> => isObj(e) && isDataUrl(e.data))
-          .slice(0, 30)
-          .map((e) => ({ id: str(e.id, uid('expr'), 80), name: str(e.name, '我的表情', 20), data: e.data as string }))
-      : [];
+    obj.expressions = [];
+    if (Array.isArray(raw.expressions)) {
+      for (const e of raw.expressions) {
+        if (!isObj(e)) continue;
+        const data = readImage(e.data, images);
+        if (data) obj.expressions.push({ id: str(e.id, uid('expr'), 80), name: str(e.name, '我的表情', 20), data });
+        if (obj.expressions.length === 30) break;
+      }
+    }
   }
   return obj;
 }
@@ -110,25 +118,36 @@ export function normalizeProject(raw: unknown): Project {
   if (!isObj(raw)) throw new Error('这不是一个作品文件');
   if (raw.app !== undefined && raw.app !== 'shapecraft-3d') throw new Error('这不是形状魔法工坊的作品文件');
   if (!Array.isArray(raw.objects)) throw new Error('作品文件里没有物体数据');
-  const version = finite(raw.version, 1);
-  if (version > PROJECT_VERSION) throw new Error('这个作品来自更新版本的工坊，暂时打不开');
+  const version = raw.version ?? PROJECT_VERSION;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) throw new Error('作品版本号无效');
+  if (version > SHARED_IMAGE_VERSION) throw new Error('这个作品来自更新版本的工坊，暂时打不开');
+  const images = version === SHARED_IMAGE_VERSION ? imageTable(raw.images) : undefined;
   const meta = isObj(raw.meta) ? raw.meta : {};
-  const objects = raw.objects.slice(0, 500).map(normalizeObject).filter((o): o is SceneObject => !!o);
-  // 去掉重复 id 与指向不存在父级/循环的关系
-  const seen = new Set<string>();
-  const unique = objects.filter((o) => (seen.has(o.id) ? false : (seen.add(o.id), true)));
-  const byId = new Map(unique.map((o) => [o.id, o]));
+  const byId = new Map<string, SceneObject>();
+  for (const value of raw.objects) {
+    const o = normalizeObject(value, images);
+    if (!o || byId.has(o.id)) continue;
+    if (byId.size >= MAX_OBJECTS) throw new Error(`这个作品有太多物体（最多 ${MAX_OBJECTS} 个）`);
+    byId.set(o.id, o);
+  }
+  const unique = [...byId.values()];
+  // 先断开无效父级，再沿每条父级链去除循环。
   for (const o of unique) {
     if (o.parentId && (!byId.has(o.parentId) || byId.get(o.parentId)!.kind !== 'group')) o.parentId = null;
-    let cur = o.parentId;
-    let guard = 0;
-    while (cur && guard++ < 200) {
-      if (cur === o.id) {
-        o.parentId = null;
+  }
+  const checkedParents = new Set<string>();
+  for (const o of unique) {
+    const path = new Set<string>();
+    let current: SceneObject | undefined = o;
+    while (current && !checkedParents.has(current.id)) {
+      if (path.has(current.id)) {
+        current.parentId = null;
         break;
       }
-      cur = byId.get(cur)?.parentId ?? null;
+      path.add(current.id);
+      current = current.parentId ? byId.get(current.parentId) : undefined;
     }
+    for (const id of path) checkedParents.add(id);
   }
   const now = Date.now();
   const camera = isObj(raw.stage) && isObj(raw.stage.camera) ? raw.stage.camera : null;
@@ -161,82 +180,172 @@ export interface SavedProjectInfo {
   objectCount: number;
 }
 
-function safeGet(key: string): string | null {
+const PROJECTS = 'projects';
+const SUMMARIES = 'summaries';
+const DRAFT = 'draft';
+const DRAFT_KEY = 'current';
+export interface ProjectDraft {
+  project: Project;
+  edited: boolean;
+  folderFile?: FolderFile;
+}
+let database: Promise<IDBDatabase> | undefined;
+// 手动保存和自动保存会写同一份草稿。只在事务成功后更新记录。
+let draftWritten: ((draft: ProjectDraft) => void) | undefined;
+
+export function onDraftWritten(callback: (draft: ProjectDraft) => void) {
+  draftWritten = callback;
+}
+
+function projectSummary(project: Project): SavedProjectInfo {
+  const { id, name, updatedAt } = project.meta;
+  return { id, name, updatedAt, objectCount: project.objects.length };
+}
+
+function legacyProject(key: string): Project | undefined {
   try {
-    return localStorage.getItem(key);
+    const raw = localStorage.getItem(key);
+    return raw ? normalizeProject(JSON.parse(raw)) : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
-function safeSet(key: string, value: string): boolean {
+function openDatabase(): Promise<IDBDatabase> {
+  if (database) return database;
+  database = new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('shapecraft-works', 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      const projects = db.createObjectStore(PROJECTS, { keyPath: 'meta.id' });
+      const summaries = db.createObjectStore(SUMMARIES, { keyPath: 'id' });
+      const drafts = db.createObjectStore(DRAFT);
+
+      // Look at the saved projects themselves. The old index could omit valid entries.
+      let legacyKeys: string[];
+      try {
+        legacyKeys = Object.keys(localStorage);
+      } catch {
+        legacyKeys = [];
+      }
+      for (const key of legacyKeys) {
+        if (!key.startsWith(PROJECT_PREFIX)) continue;
+        const project = legacyProject(key);
+        if (!project) continue;
+        projects.put(packProject(project));
+        summaries.put(projectSummary(project));
+      }
+      const draft = legacyProject(AUTOSAVE_KEY);
+      if (draft) drafts.put({ project: packProject(draft), edited: true }, DRAFT_KEY);
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        db.close();
+        database = undefined;
+      };
+      resolve(db);
+    };
+    request.onerror = () => reject(request.error);
+  }).catch((err: unknown) => {
+    database = undefined;
+    throw err;
+  });
+  return database;
+}
+
+async function transact<T>(
+  stores: string | string[],
+  mode: IDBTransactionMode,
+  work: (transaction: IDBTransaction) => IDBRequest<T>,
+): Promise<T> {
+  const db = await openDatabase();
+  return new Promise<T>((resolve, reject) => {
+    const transaction = db.transaction(stores, mode);
+    transaction.onabort = () => reject(transaction.error ?? new Error('浏览器存储操作已取消'));
+    let request: IDBRequest<T>;
+    try {
+      request = work(transaction);
+    } catch (error) {
+      transaction.abort();
+      reject(error);
+      return;
+    }
+    transaction.oncomplete = () => resolve(request.result);
+  });
+}
+
+export async function autosave(project: Project, edited: boolean, folderFile?: FolderFile): Promise<boolean> {
   try {
-    localStorage.setItem(key, value);
+    const packed = packProject(project);
+    await transact(DRAFT, 'readwrite', (tx) => tx.objectStore(DRAFT).put({ project: packed, edited, folderFile }, DRAFT_KEY));
+    draftWritten?.({ project, edited, folderFile });
     return true;
   } catch {
     return false;
   }
 }
 
-export function autosave(project: Project): boolean {
-  return safeSet(AUTOSAVE_KEY, JSON.stringify(project));
-}
-
-export function loadAutosave(): Project | null {
-  const raw = safeGet(AUTOSAVE_KEY);
-  if (!raw) return null;
+export async function loadAutosave(): Promise<ProjectDraft | null> {
   try {
-    return normalizeProject(JSON.parse(raw));
-  } catch {
-    return null;
+    const draft = await transact(DRAFT, 'readonly', (tx) => tx.objectStore(DRAFT).get(DRAFT_KEY));
+    if (!draft) return null;
+    const file = draft.folderFile;
+    const folderFile = typeof file?.name === 'string' && isProjectFilename(file.name) && isFileRevision(file.revision) ? file : undefined;
+    return { project: normalizeProject(draft.project), edited: draft.edited === true, folderFile };
+  } catch (error) {
+    const project = legacyProject(AUTOSAVE_KEY);
+    if (project) return { project, edited: true };
+    throw error;
   }
 }
 
-export function listSavedProjects(): SavedProjectInfo[] {
-  try {
-    const list = JSON.parse(safeGet(INDEX_KEY) ?? '[]');
-    return Array.isArray(list) ? (list as SavedProjectInfo[]).sort((a, b) => b.updatedAt - a.updatedAt) : [];
-  } catch {
-    return [];
-  }
+export async function listSavedProjects(): Promise<SavedProjectInfo[]> {
+  const list = await transact(SUMMARIES, 'readonly', (tx) => tx.objectStore(SUMMARIES).getAll());
+  return (list as SavedProjectInfo[]).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-/** 保存到“我的作品”列表。返回错误信息或 null */
-export function saveProjectToLibrary(project: Project): string | null {
+/** 项目数据和列表必须一起保存，事务完成后才报告成功。 */
+export async function saveProjectToLibrary(project: Project, folderFile?: FolderFile, edited = false): Promise<string | null> {
   const data = { ...project, meta: { ...project.meta, updatedAt: Date.now() } };
-  if (!safeSet(PROJECT_PREFIX + project.meta.id, JSON.stringify(data))) {
-    return '浏览器存储空间满了，试试“导出文件”保存到电脑';
-  }
-  const list = listSavedProjects().filter((p) => p.id !== project.meta.id);
-  list.unshift({
-    id: project.meta.id,
-    name: project.meta.name,
-    updatedAt: data.meta.updatedAt,
-    objectCount: project.objects.length,
-  });
-  safeSet(INDEX_KEY, JSON.stringify(list.slice(0, 50)));
-  return null;
-}
-
-export function loadProjectFromLibrary(id: string): Project {
-  const raw = safeGet(PROJECT_PREFIX + id);
-  if (!raw) throw new Error('找不到这个作品');
-  return normalizeProject(JSON.parse(raw));
-}
-
-export function deleteProjectFromLibrary(id: string) {
   try {
-    localStorage.removeItem(PROJECT_PREFIX + id);
+    const packed = packProject(data);
+    await transact([PROJECTS, SUMMARIES, DRAFT], 'readwrite', (tx) => {
+      tx.objectStore(PROJECTS).put(packed);
+      tx.objectStore(SUMMARIES).put(projectSummary(data));
+      return tx.objectStore(DRAFT).put({ project: packed, edited, folderFile }, DRAFT_KEY);
+    });
+    draftWritten?.({ project, edited, folderFile });
+    return null;
   } catch {
-    /* ignore */
+    return '无法保存到浏览器，可以用「导出文件」保存到电脑';
   }
-  safeSet(INDEX_KEY, JSON.stringify(listSavedProjects().filter((p) => p.id !== id)));
+}
+
+export async function loadProjectFromLibrary(id: string): Promise<Project> {
+  const raw = await transact(PROJECTS, 'readonly', (tx) => tx.objectStore(PROJECTS).get(id));
+  if (!raw) throw new Error('找不到这个作品');
+  return normalizeProject(raw);
+}
+
+export async function deleteProjectFromLibrary(id: string): Promise<void> {
+  await transact([PROJECTS, SUMMARIES], 'readwrite', (tx) => {
+    tx.objectStore(PROJECTS).delete(id);
+    return tx.objectStore(SUMMARIES).delete(id);
+  });
 }
 
 /* ------------------------------ 文件 ------------------------------ */
 
+/** 写回 mywork 和下载使用完全相同的格式、字节上限。 */
+export function projectBlob(project: Project) {
+  const blob = new Blob([JSON.stringify(packProject(project))], { type: 'application/json' });
+  if (blob.size > PROJECT_FILE_MAX_BYTES) throw new Error('作品文件超过 20 MB，请先保存到浏览器，再减少贴图或零件。');
+  return blob;
+}
+
 export function exportProjectFile(project: Project) {
-  const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
+  const blob = projectBlob(project);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -247,8 +356,8 @@ export function exportProjectFile(project: Project) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function importProjectFile(file: File): Promise<Project> {
-  if (file.size > 20 * 1024 * 1024) throw new Error('文件太大了（超过 20MB）');
+export async function importProjectFile(file: Blob): Promise<Project> {
+  if (file.size > PROJECT_FILE_MAX_BYTES) throw new Error('文件太大了（超过 20MB）');
   const text = await file.text();
   let json: unknown;
   try {

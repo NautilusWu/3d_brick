@@ -1,39 +1,74 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { TopBar, doRedo, doUndo, saveNow } from './components/TopBar';
 import { Viewport } from './components/Viewport';
 import { BuildPanel } from './components/BuildPanel';
 import { PropertyPanel } from './components/PropertyPanel';
 import { PaintSidePanel, PaintWorkspace } from './components/PaintEditor';
-import { CodeSidePanel, CodeWorkspace } from './components/CodeEditor';
 import { ExamplesDialog, GuideCard, OpenDialog, PlayPanel, ToastView } from './components/Overlays';
-import { deleteSelected, duplicateSelected, getState, groupSelected, loadProject, store, useStore } from './scene/store';
-import { autosave, loadAutosave } from './storage/projectIO';
+import { deleteSelected, duplicateSelected, getState, groupSelected, loadProject, store, toast, useStore } from './scene/store';
+import { autosave, loadAutosave, onDraftWritten, type ProjectDraft } from './storage/projectIO';
 import { nudgeSelected, nudgeVectorForKey } from './scene/editing';
 import { monsterExample } from './scene/examples';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SaveTemplateDialog, TemplateLibrary } from './components/TemplateLibrary';
+import { flushPendingWorkspace } from './blocks/pendingWorkspace';
 
-let booted = false;
-function boot() {
-  if (booted) return;
-  booted = true;
-  const saved = loadAutosave();
-  loadProject(saved ?? monsterExample());
+// 建造和试玩只需积木编译器，第一次进入编程时再加载 Blockly 编辑器。
+const CodeSidePanel = lazy(() => import('./components/CodeEditor').then((m) => ({ default: m.CodeSidePanel })));
+const CodeWorkspace = lazy(() => import('./components/CodeEditor').then((m) => ({ default: m.CodeWorkspace })));
+
+export async function initializeProject() {
+  const saved = await loadAutosave().catch(() => {
+    toast('无法恢复浏览器草稿，可在「打开」中选择作品文件。', 'error');
+    return null;
+  });
+  loadProject(saved?.project ?? monsterExample(), { folderFile: saved?.folderFile });
+  if (saved?.edited) store.set({ savedProject: null });
   // 自动保存（停止操作 0.8 秒后写入浏览器）
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let last = store.get().project;
-  store.subscribe(() => {
-    const p = store.get().project;
-    if (p === last) return;
-    last = p;
+  const currentDraft = (): ProjectDraft => {
+    const { project, savedProject, folderFile } = store.get();
+    return { project, edited: project !== savedProject, folderFile };
+  };
+  const sameDraft = (a: ProjectDraft, b: ProjectDraft) =>
+    a.project === b.project && a.folderFile === b.folderFile && a.edited === b.edited;
+  let last = currentDraft();
+  let savedDraft = last;
+  let saving: ProjectDraft | undefined;
+  let warned = false;
+  onDraftWritten((draft) => { savedDraft = draft; });
+  async function saveDraft() {
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (!autosave(store.get().project)) console.warn('自动保存失败：存储空间不足');
-    }, 800);
+    const state = currentDraft();
+    if (saving ? sameDraft(state, saving) : sameDraft(state, savedDraft)) return;
+    saving = state;
+    const ok = await autosave(state.project, state.edited, state.folderFile);
+    if (saving === state) saving = undefined;
+    if (!ok && !warned) toast('草稿自动保存失败，请用「导出文件」保留修改。', 'error');
+    warned = !ok;
+  }
+  store.subscribe(() => {
+    const state = currentDraft();
+    if (sameDraft(state, last)) return;
+    last = state;
+    clearTimeout(timer);
+    timer = setTimeout(() => void saveDraft(), 800);
   });
-  window.addEventListener('beforeunload', () => autosave(store.get().project));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') return;
+    flushPendingWorkspace();
+    void saveDraft();
+  });
+  window.addEventListener('beforeunload', (event) => {
+    flushPendingWorkspace();
+    const s = currentDraft();
+    if (!saving && sameDraft(s, savedDraft)) return;
+    void saveDraft();
+    if (!s.edited) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
 }
-boot();
 
 export function isTyping(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null;
@@ -111,7 +146,11 @@ export default function App() {
         <aside className="left">
           {mode === 'build' && <BuildPanel />}
           {mode === 'paint' && <PaintSidePanel />}
-          {mode === 'code' && <CodeSidePanel />}
+          {mode === 'code' && (
+            <ErrorBoundary name="角色列表">
+              <Suspense fallback={null}><CodeSidePanel /></Suspense>
+            </ErrorBoundary>
+          )}
           {mode === 'play' && <PlayPanel />}
         </aside>
         <section className="center">
@@ -122,7 +161,9 @@ export default function App() {
           )}
           {mode === 'code' && (
             <ErrorBoundary name="编程">
-              <CodeWorkspace />
+              <Suspense fallback={<div className="empty-tip" role="status">正在加载积木…</div>}>
+                <CodeWorkspace />
+              </Suspense>
             </ErrorBoundary>
           )}
           <div className="viewport-wrap">

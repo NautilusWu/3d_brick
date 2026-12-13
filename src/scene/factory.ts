@@ -10,7 +10,7 @@ import type {
 } from '../types/scene';
 import { isPaintable, PROJECT_VERSION } from '../types/scene';
 
-export const MAX_OBJECTS = 200;
+export const MAX_OBJECTS = 2000;
 
 let counter = 0;
 export function uid(prefix = 'obj'): string {
@@ -135,30 +135,46 @@ export function createEmptyProject(name = '我的作品'): Project {
 
 /* ----------------------------- 树结构工具 ----------------------------- */
 
+export function indexChildren(objects: SceneObject[]) {
+  const children = new Map<string | null, SceneObject[]>();
+  for (const obj of objects) {
+    const list = children.get(obj.parentId);
+    if (list) list.push(obj);
+    else children.set(obj.parentId, [obj]);
+  }
+  return children;
+}
+
 export function childrenOf(objects: SceneObject[], parentId: string | null): SceneObject[] {
   return objects.filter((o) => o.parentId === parentId);
 }
 
-export function descendantIds(objects: SceneObject[], id: string): string[] {
-  const out: string[] = [];
-  const stack = [id];
+/** 多选只建一次父子索引。祖先和子级同时入选时，每个物体也只处理一次。 */
+export function subtreeIds(objects: SceneObject[], roots: string[]): Set<string> {
+  const out = new Set(roots);
+  const children = indexChildren(objects);
+  const stack = [...out];
   while (stack.length) {
-    const cur = stack.pop()!;
-    for (const o of objects) {
-      if (o.parentId === cur) {
-        out.push(o.id);
-        stack.push(o.id);
-      }
+    for (const o of children.get(stack.pop()!) ?? []) {
+      if (out.has(o.id)) continue;
+      out.add(o.id);
+      stack.push(o.id);
     }
   }
   return out;
+}
+
+export function descendantIds(objects: SceneObject[], id: string): string[] {
+  const ids = subtreeIds(objects, [id]);
+  ids.delete(id);
+  return [...ids];
 }
 
 export function rootOf(objects: SceneObject[], id: string): SceneObject | undefined {
   const map = new Map(objects.map((o) => [o.id, o]));
   let cur = map.get(id);
   let guard = 0;
-  while (cur && cur.parentId && guard++ < 100) {
+  while (cur && cur.parentId && guard++ < map.size) {
     const p = map.get(cur.parentId);
     if (!p) break;
     cur = p;
@@ -171,8 +187,8 @@ export function findFaceBox(objects: SceneObject[], id: string): SceneObject | u
   const self = objects.find((o) => o.id === id);
   if (!self) return undefined;
   if (self.kind === 'box') return self;
-  const ids = descendantIds(objects, id);
-  const boxes = objects.filter((o) => ids.includes(o.id) && o.kind === 'box');
+  const ids = subtreeIds(objects, [id]);
+  const boxes = objects.filter((o) => o.kind === 'box' && ids.has(o.id));
   // 优先选画过正面的方块
   return boxes.find((b) => b.faces?.front) ?? boxes[0];
 }

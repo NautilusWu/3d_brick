@@ -1,7 +1,6 @@
 import type { SceneObject } from '../types/scene';
-import { commit, findFreeSpot, getState, store, toast, topLevelSelection } from '../scene/store';
+import { commit, placementFor, getState, store, toast, topLevelSelection } from '../scene/store';
 import { descendantIds, MAX_OBJECTS } from '../scene/factory';
-import { disposeObjectTextures } from '../texture/faceTextures';
 import {
   instantiateTemplate,
   loadTemplate,
@@ -33,7 +32,8 @@ export function insertTemplate(t: Template): string | null {
     return null;
   }
   if (tooMany(t.objects.length)) return null;
-  const spot = findFreeSpot(getState().project.objects, templateRadius(t));
+  const spot = placementFor(templateRadius(t));
+  if (!spot) return null;
   const objects = instantiateTemplate(t, spot);
   const rootId = objects.find((o) => !o.parentId)!.id;
   commit((p) => ({ ...p, objects: [...p.objects, ...objects] }));
@@ -66,7 +66,6 @@ export function replaceSelectedWith(t: Template): string | null {
     const at = Math.min(index, kept.length);
     return { ...p, objects: [...kept.slice(0, at), ...fresh, ...kept.slice(at)] };
   });
-  removed.forEach(disposeObjectTextures);
   store.set({ selectedIds: [root.id] });
   toast(`把“${target.name}”换成了“${t.name}”`, 'success');
   return root.id;

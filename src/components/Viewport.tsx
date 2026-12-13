@@ -1,25 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Grid, OrbitControls, Stars, TransformControls } from '@react-three/drei';
 import type { SceneObject, Vec3 } from '../types/scene';
 import { isPaintable, resolvePaintSlot } from '../types/scene';
 import { getState, select, store, updateObject, updateParams, useStore } from '../scene/store';
+import { indexChildren } from '../scene/factory';
 import { fromObject3D } from '../scene/transforms';
 import { clickObject, isClickable, runtime } from '../runtime/controller';
 import { getBackdrop } from '../scene/stage';
+import { flushPendingWorkspace } from '../blocks/pendingWorkspace';
 import { CAMERA_FAR, CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE, GROUND_RADIUS, SHADOW_MAX_HALF, SHADOW_MIN_HALF } from '../scene/world';
-import { objectRegistry, SceneObjectView, slotFromMaterialIndex } from './SceneObjectView';
+import { paintSlotForHit } from '../texture/paintBridge';
+import { objectRegistry, SceneObjectView } from './SceneObjectView';
 import { SpeechBubbles } from './SpeechBubbles';
 import { CornerGizmo, KeyboardCamera, WorldAxes } from './SceneHelpers';
-import { GRID_SIZES, groupSelected, setPrefs, ungroupSelected } from '../scene/store';
+import { GRID_SIZES, groupSelected, selectionHasGroup, setPrefs, ungroupSelected } from '../scene/store';
 
 let lastTransformEnd = 0;
 
 /** 选中物体的外框 */
 function SelectionBoxes() {
   const selectedIds = useStore((s) => s.selectedIds);
-  const mode = useStore((s) => s.mode);
   const helpers = useMemo(
     () =>
       selectedIds.map(() => {
@@ -31,13 +33,14 @@ function SelectionBoxes() {
       }),
     [selectedIds],
   );
+  useEffect(() => () => helpers.forEach((helper) => helper.dispose()), [helpers]);
   useFrame(() => {
     selectedIds.forEach((id, i) => {
       const o = objectRegistry.get(id);
       const h = helpers[i];
       if (!o || !h) return;
       h.box.setFromObject(o);
-      h.visible = !h.box.isEmpty() && mode !== 'play';
+      h.visible = !h.box.isEmpty();
     });
   });
   return (
@@ -51,40 +54,50 @@ function SelectionBoxes() {
 
 /** 建造模式下的拖拽控制柄 */
 function Gizmo() {
-  const selectedIds = useStore((s) => s.selectedIds);
-  const mode = useStore((s) => s.mode);
+  const id = useStore((s) => s.mode === 'build' && s.runState === 'idle' && s.selectedIds.length === 1 ? s.selectedIds[0] : null);
   const transformMode = useStore((s) => s.transformMode);
   const snap = useStore((s) => s.snap);
   const gridSize = useStore((s) => s.prefs.gridSize);
   const space = useStore((s) => s.prefs.coordSpace);
-  const runState = useStore((s) => s.runState);
-  const project = useStore((s) => s.project);
-  const [target, setTarget] = useState<THREE.Object3D | null>(null);
-  const id = selectedIds.length === 1 ? selectedIds[0] : null;
+  const objects = useStore((s) => s.project.objects);
+  const [, refresh] = useState(0);
+  const target = id ? objectRegistry.get(id) : undefined;
+  const controls = useRef<React.ElementRef<typeof TransformControls> | null>(null);
+  const bindControls = useCallback((next: React.ElementRef<typeof TransformControls> | null) => {
+    // 该控件直接监听画布和 document。卸载时一并清理监听器和手柄网格。
+    if (controls.current && controls.current !== next) controls.current.dispose();
+    controls.current = next;
+  }, []);
 
-  useEffect(() => {
-    setTarget(id ? (objectRegistry.get(id) ?? null) : null);
-  }, [id, project]);
+  // 新零件的 ref 已注册。在下一帧绘制前替换旧手柄，端点也使用同一个目标。
+  useLayoutEffect(() => {
+    if (id && target !== objectRegistry.get(id)) refresh((n) => n + 1);
+  }, [id, objects, target]);
 
-  if (!target || !id || mode !== 'build' || runState !== 'idle') return null;
+  if (!target || !id) return null;
+  const obj = objects.find((o) => o.id === id);
+  if (!obj) return null;
   return (
-    <TransformControls
-      object={target}
-      mode={transformMode}
-      space={transformMode === 'scale' ? 'local' : space}
-      translationSnap={snap ? gridSize : null}
-      rotationSnap={snap ? THREE.MathUtils.degToRad(15) : null}
-      scaleSnap={snap ? 0.1 : null}
-      size={0.9}
-      onMouseUp={() => {
-        lastTransformEnd = performance.now();
-        const t = fromObject3D(target);
-        updateObject(id, t);
-      }}
-      onMouseDown={() => {
-        lastTransformEnd = performance.now() + 100000;
-      }}
-    />
+    <>
+      <PointHandles obj={obj} parent={target} />
+      <TransformControls
+        ref={bindControls}
+        object={target}
+        mode={transformMode}
+        space={transformMode === 'scale' ? 'local' : space}
+        translationSnap={snap ? gridSize : null}
+        rotationSnap={snap ? THREE.MathUtils.degToRad(15) : null}
+        scaleSnap={snap ? 0.1 : null}
+        size={0.9}
+        onMouseUp={() => {
+          lastTransformEnd = performance.now();
+          updateObject(id, fromObject3D(target));
+        }}
+        onMouseDown={() => {
+          lastTransformEnd = performance.now() + 100000;
+        }}
+      />
+    </>
   );
 }
 
@@ -149,19 +162,7 @@ function PointHandle({ objectId, index, point, onMove }: { objectId: string; ind
 }
 
 /** 建造模式下：选中线段 / 折线时，在每个点上显示可拖动的小球 */
-function PointHandles() {
-  const mode = useStore((s) => s.mode);
-  const runState = useStore((s) => s.runState);
-  const obj = useStore((s) =>
-    s.selectedIds.length === 1 ? s.project.objects.find((o) => o.id === s.selectedIds[0]) : undefined,
-  );
-  const [, rerender] = useState(0);
-  const parent = obj ? objectRegistry.get(obj.id) : undefined;
-  useEffect(() => {
-    // 物体刚创建时注册表可能还没准备好，下一帧再试一次
-    if (obj && !parent) requestAnimationFrame(() => rerender((n) => n + 1));
-  }, [obj, parent]);
-  if (!obj || !parent || mode !== 'build' || runState !== 'idle') return null;
+function PointHandles({ obj, parent }: { obj: SceneObject; parent: THREE.Object3D }) {
   const p = obj.params;
   let points: Vec3[] = [];
   if (p.kind === 'line') points = [p.start, p.end];
@@ -290,15 +291,8 @@ function CameraRig() {
 function SceneContent() {
   const objects = useStore((s) => s.project.objects);
   const mode = useStore((s) => s.mode);
-  const childrenMap = useMemo(() => {
-    const m = new Map<string | null, SceneObject[]>();
-    for (const o of objects) {
-      const list = m.get(o.parentId) ?? [];
-      list.push(o);
-      m.set(o.parentId, list);
-    }
-    return m;
-  }, [objects]);
+  // 叶子不接收整张索引，追加零件时可以复用未修改的网格。
+  const childrenMap = useMemo(() => indexChildren(objects), [objects]);
 
   const onPick = useCallback((obj: SceneObject, e: ThreeEvent<MouseEvent>) => {
     const s = getState();
@@ -308,7 +302,7 @@ function SceneContent() {
       return;
     }
     if (s.mode === 'paint') {
-      const slot = isPaintable(obj.kind) ? slotFromMaterialIndex(obj.kind, e.face?.materialIndex ?? 0) : null;
+      const slot = isPaintable(obj.kind) ? paintSlotForHit(obj.kind, e) : null;
       if (slot) store.set({ selectedIds: [obj.id], paintFace: slot });
       else select(obj.id);
       return;
@@ -318,12 +312,13 @@ function SceneContent() {
     let cur: SceneObject | undefined = obj;
     const byId = new Map(all.map((o) => [o.id, o]));
     let guard = 0;
-    while (cur && guard++ < 100) {
+    while (cur && guard++ < byId.size) {
       path.unshift(cur);
       cur = cur.parentId ? byId.get(cur.parentId) : undefined;
     }
     if (s.mode === 'code') {
       const root = path[0];
+      flushPendingWorkspace();
       store.set({ selectedIds: [root.id], codeTargetId: root.id });
       return;
     }
@@ -354,12 +349,11 @@ function SceneContent() {
   return (
     <>
       {roots.map((o) => (
-        <SceneObjectView key={o.id} obj={o} childrenMap={childrenMap} onPick={onPick} onHover={onHover} />
+        <SceneObjectView key={o.id} obj={o} childrenMap={o.kind === 'group' ? childrenMap : undefined} onPick={onPick} onHover={onHover} />
       ))}
       <SpeechBubbles />
       {mode !== 'play' && <SelectionBoxes />}
       <Gizmo />
-      <PointHandles />
     </>
   );
 }
@@ -513,7 +507,7 @@ function SceneToolbar() {
   const prefs = useStore((s) => s.prefs);
   const snap = useStore((s) => s.snap);
   const selected = useStore((s) => s.selectedIds);
-  const hasGroup = useStore((s) => s.selectedIds.some((id) => s.project.objects.find((o) => o.id === id)?.kind === 'group'));
+  const hasGroup = useStore(selectionHasGroup);
   const btn = (on: boolean, label: string, title: string, onClick: () => void, disabled = false) => (
     <button type="button" className={'tb-btn' + (on ? ' on' : '')} title={title} aria-pressed={on} onClick={onClick} disabled={disabled}>
       {label}

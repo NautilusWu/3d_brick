@@ -1,77 +1,185 @@
+import { randomUUID, createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open, readdir } from 'node:fs/promises';
+import { link, lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import type { Connect, Plugin } from 'vite';
+import { normalizeProject } from '../src/storage/projectIO';
+import { isFileRevision, isProjectFilename, PROJECT_FILE_MAX_BYTES } from '../src/storage/projectFile';
 
 const endpoint = '/__shapecraft/mywork';
-const extension = '.shapecraft.json';
-const maxBytes = 20 * 1024 * 1024;
 
-function isProjectFile(name: string) {
-  return name.endsWith(extension) && !name.startsWith('.') && !/[\\/\x00]/.test(name);
+class FolderError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+function send(res: ServerResponse, status: number, data: unknown, revision?: string) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...(revision ? { ETag: revision } : {}),
+  });
+  res.end(JSON.stringify(data));
+}
+
+function fileRevision(data: Buffer) {
+  return '"' + createHash('sha256').update(data).digest('hex') + '"';
+}
+
+async function checkFolder(folder: string, create = false) {
+  if (create) await mkdir(folder).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EEXIST') throw error;
+  });
+  if (!(await lstat(folder)).isDirectory()) {
+    throw new FolderError(403, 'mywork 必须是项目目录下的普通文件夹。');
+  }
+}
+
+async function readFile(path: string) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile()) throw new FolderError(404, '找不到作品文件。');
+    if (stat.size > PROJECT_FILE_MAX_BYTES) throw new FolderError(413, '作品文件超过 20 MB。');
+    const data = await file.readFile();
+    if (data.length > PROJECT_FILE_MAX_BYTES) throw new FolderError(413, '作品文件超过 20 MB。');
+    return data;
+  } finally {
+    await file.close();
+  }
+}
+
+async function readProjectBody(req: IncomingMessage) {
+  const data = await new Promise<Buffer>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('error', reject);
+    req.on('close', () => {
+      if (!req.complete) reject(new FolderError(400, '作品上传未完成。'));
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    function collect(chunk: Buffer) {
+      size += chunk.length;
+      if (size > PROJECT_FILE_MAX_BYTES) {
+        // Stop buffering but drain the request so the browser can receive the error.
+        req.off('data', collect);
+        chunks.length = 0;
+        reject(new FolderError(413, '作品文件超过 20 MB，请先减少贴图或零件。'));
+        return;
+      }
+      chunks.push(chunk);
+    }
+    req.on('data', collect);
+  });
+  try {
+    const project = JSON.parse(data.toString('utf8'));
+    if (project?.app !== 'shapecraft-3d') throw new Error('格式错误');
+    normalizeProject(project);
+  } catch {
+    throw new FolderError(400, '作品文件格式无效。');
+  }
+  return data;
+}
+
+async function writeProject(folder: string, name: string, data: Buffer, expected: string | undefined) {
+  await checkFolder(folder, expected === undefined);
+  const path = join(folder, name);
+  const temporary = join(folder, '.shapecraft-' + randomUUID() + '.tmp');
+  const file = await open(temporary, 'wx', 0o600);
+  try {
+    try {
+      await file.writeFile(data);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    if (expected === undefined) {
+      // A hard link publishes the complete file and fails if the name is already taken.
+      await link(temporary, path);
+    } else {
+      if (fileRevision(await readFile(path)) !== expected) {
+        throw new FolderError(412, '原文件已被其他修改更新。请另存到 mywork，或重新打开原文件。');
+      }
+      await rename(temporary, path);
+    }
+  } finally {
+    await unlink(temporary).catch(() => {});
+  }
 }
 
 export function myWork(): Plugin {
+  // Serialize writes so comparison and replacement are ordered across local tabs.
+  let writes = Promise.resolve();
   function mount(root: string, middlewares: Connect.Server) {
     const folder = join(root, 'mywork');
     middlewares.use(endpoint, async (req, res) => {
       const address = req.socket.remoteAddress;
-      if (address !== '::1' && address !== '127.0.0.1' && address !== '::ffff:127.0.0.1') {
-        res.writeHead(403).end();
-        return;
+      const host = req.headers.host;
+      if (!['::1', '127.0.0.1', '::ffff:127.0.0.1'].includes(address ?? '')
+        || !host || !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host)
+        || req.headers['sec-fetch-site'] === 'cross-site') {
+        return send(res, 403, { error: '请在本机工坊中访问 mywork。' });
       }
-      if (!['localhost', '127.0.0.1', '[::1]'].some((host) =>
-        req.headers.host === host || req.headers.host?.startsWith(host + ':'),
-      ) || req.headers['sec-fetch-site'] === 'cross-site') {
-        res.writeHead(403).end();
-        return;
+
+      const method = req.method;
+      if (method !== 'GET' && method !== 'POST' && method !== 'PUT') {
+        res.setHeader('Allow', 'GET, POST, PUT');
+        return send(res, 405, { error: '不支持此作品操作。' });
       }
-      if (req.method !== 'GET') {
-        res.writeHead(405, { Allow: 'GET' }).end();
-        return;
-      }
-      const send = (status: number, data: unknown) => {
-        res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify(data));
-      };
+
       try {
         const url = new URL(req.url || '/', 'http://localhost');
         const name = url.searchParams.get('file');
-        if (name === null) {
-          const entries = await readdir(folder, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
-            if (error.code === 'ENOENT') return [];
-            throw error;
+        if (method === 'GET' && name === null) {
+          const entries = await checkFolder(folder).then(() => readdir(folder, { withFileTypes: true }))
+            .catch((error: NodeJS.ErrnoException) => {
+              if (error.code === 'ENOENT') return [];
+              throw error;
+            });
+          const names = entries.filter((entry) => entry.isFile() && isProjectFilename(entry.name)).map((entry) => entry.name);
+          return send(res, 200, names.sort((a, b) => a.localeCompare(b, 'zh-CN')));
+        }
+        if (!name || !isProjectFilename(name) || Buffer.byteLength(name) > 255) {
+          return send(res, 400, { error: '请选择 mywork 中有效的作品文件名。' });
+        }
+        if (method === 'GET') {
+          await checkFolder(folder);
+          const data = await readFile(join(folder, name));
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ETag: fileRevision(data),
           });
-          const files = entries.filter((entry) => entry.isFile() && isProjectFile(entry.name)).map((entry) => entry.name);
-          send(200, files.sort((a, b) => a.localeCompare(b, 'zh-CN')));
+          res.end(data);
           return;
         }
-        if (!isProjectFile(name)) {
-          send(400, { error: '请选择 mywork 中的作品文件' });
-          return;
+
+        if (req.headers.origin !== 'http://' + host && req.headers.origin !== 'https://' + host) {
+          return send(res, 403, { error: '请从当前工坊页面保存。' });
         }
-        // 只读取目录中的普通文件，不跟随作品文件的符号链接。
-        const file = await open(join(folder, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-        try {
-          const stat = await file.stat();
-          if (!stat.isFile()) {
-            send(404, { error: '找不到作品文件' });
-          } else if (stat.size > maxBytes) {
-            send(413, { error: '作品文件超过 20 MB' });
-          } else {
-            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-            res.end(await file.readFile());
-          }
-        } finally {
-          await file.close();
+        if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
+          return send(res, 415, { error: '作品必须以 JSON 格式保存。' });
         }
+        const expected = method === 'PUT' ? req.headers['if-match'] : undefined;
+        if (method === 'PUT' && !isFileRevision(expected)) {
+          return send(res, 428, { error: '请先打开原文件再保存。' });
+        }
+        const data = await readProjectBody(req);
+        const pending = writes.then(() => writeProject(folder, name, data, expected));
+        writes = pending.catch(() => {});
+        await pending;
+        send(res, method === 'POST' ? 201 : 200, { name }, fileRevision(data));
       } catch (error) {
         if (res.headersSent) {
           res.end();
-        } else if (['ENOENT', 'ELOOP'].includes((error as NodeJS.ErrnoException).code ?? '')) {
-          send(404, { error: '找不到作品文件，请重新打开作品列表' });
+        } else if (error instanceof FolderError) {
+          send(res, error.status, { error: error.message });
         } else {
-          send(500, { error: '无法读取 mywork 文件夹里的作品' });
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code === 'EEXIST') send(res, 409, { error: 'mywork 里已有同名文件，请换一个文件名。' });
+          else if (code === 'ENOENT' || code === 'ELOOP') send(res, 404, { error: '找不到原作品文件，可以另存到 mywork。' });
+          else if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') send(res, 403, { error: '没有权限访问 mywork 文件夹。' });
+          else send(res, 500, { error: method === 'GET' ? '无法读取 mywork 文件夹里的作品。' : '无法写入 mywork，编辑内容仍保留。' });
         }
       }
     });

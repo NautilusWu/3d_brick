@@ -1,8 +1,9 @@
 import type { SceneObject, Vec3 } from '../types/scene';
-import { createObject, descendantIds, MAX_OBJECTS, uid } from '../scene/factory';
-import { centroid, round3, worldTransformOf } from '../scene/transforms';
+import { createObject, indexChildren, MAX_OBJECTS, uid } from '../scene/factory';
+import { centroid, fromMatrix, round3, toMatrix, type TRS } from '../scene/transforms';
 import { normalizeProject } from '../storage/projectIO';
 import { footprintRadius } from '../scene/footprint';
+import { remapObjectReferences } from '../blocks/objectReferences';
 
 /**
  * 模板：一组可以反复放进场景的物体（带层级、几何参数、材质、变换、绘画和程序）。
@@ -35,20 +36,32 @@ export interface TemplateInfo {
 
 export const rootOfTemplate = (t: Pick<Template, 'objects'>): SceneObject => t.objects.find((o) => !o.parentId)!;
 
-/** 去掉“祖先也被选中”的物体 */
-function topLevel(objects: SceneObject[], ids: string[]): string[] {
-  const set = new Set(ids);
-  const map = new Map(objects.map((o) => [o.id, o]));
-  return ids.filter((id) => {
-    if (!map.has(id)) return false;
-    let cur = map.get(id)?.parentId;
-    let guard = 0;
-    while (cur && guard++ < 200) {
-      if (set.has(cur)) return false;
-      cur = map.get(cur)?.parentId ?? null;
+/** 一次遍历收集选区。只换算最外层选中物体的变换，其子树保留局部坐标。 */
+function collectSelection(objects: SceneObject[], ids: string[]) {
+  const selected = new Set(ids);
+  const children = indexChildren(objects);
+  const include = new Set<string>();
+  const world = new Map<string, TRS>();
+  const stack = [...(children.get(null) ?? [])];
+  const matrices = new Map<string, ReturnType<typeof toMatrix>>();
+  while (stack.length) {
+    const o = stack.pop()!;
+    const kids = children.get(o.id);
+    if (o.parentId && include.has(o.parentId)) {
+      include.add(o.id);
+    } else if (kids || selected.has(o.id)) {
+      const matrix = toMatrix(o);
+      if (o.parentId) matrix.premultiply(matrices.get(o.parentId)!);
+      if (selected.has(o.id)) {
+        include.add(o.id);
+        world.set(o.id, fromMatrix(matrix));
+      } else {
+        matrices.set(o.id, matrix);
+      }
     }
-    return true;
-  });
+    if (kids) stack.push(...kids);
+  }
+  return { include, world };
 }
 
 /**
@@ -58,14 +71,11 @@ function topLevel(objects: SceneObject[], ids: string[]): string[] {
  * 选中的物体如果在某个组合里，会先换算成世界坐标，保证样子和场景里看到的一样。
  */
 export function templateFromSelection(objects: SceneObject[], selectedIds: string[], name: string, emoji = '⭐'): Template {
-  const tops = topLevel(objects, selectedIds);
-  if (!tops.length) throw new Error('先选中要保存的物体');
-  const include = new Set<string>();
-  for (const id of tops) {
-    include.add(id);
-    descendantIds(objects, id).forEach((d) => include.add(d));
+  const { include, world } = collectSelection(objects, selectedIds);
+  if (!world.size) throw new Error('先选中要保存的物体');
+  if (include.size + Number(world.size > 1) > MAX_OBJECTS) {
+    throw new Error(`模板最多可包含 ${MAX_OBJECTS} 个物体（含外层组合）`);
   }
-  const world = new Map(tops.map((id) => [id, worldTransformOf(objects, id)]));
   let picked: SceneObject[] = objects
     .filter((o) => include.has(o.id))
     .map((o) => {
@@ -78,17 +88,17 @@ export function templateFromSelection(objects: SceneObject[], selectedIds: strin
       return copy;
     });
 
-  if (tops.length > 1) {
-    const c = centroid(tops.map((id) => world.get(id)!.position));
+  if (world.size > 1) {
+    const c = centroid([...world.values()].map((w) => w.position));
     const root = createObject('group', { name: name || '我的组合', position: [0, 0, 0] });
     picked = picked.map((o) =>
-      tops.includes(o.id)
+      world.has(o.id)
         ? { ...o, parentId: root.id, position: [round3(o.position[0] - c[0]), round3(o.position[1]), round3(o.position[2] - c[2])] as Vec3 }
         : o,
     );
     picked.unshift(root);
   } else {
-    const root = picked.find((o) => o.id === tops[0])!;
+    const root = rootOfTemplate({ objects: picked });
     root.position = [0, root.position[1], 0];
   }
   const now = Date.now();
@@ -106,6 +116,7 @@ export function instantiateTemplate(t: Pick<Template, 'objects'>, at: [number, n
     const copy: SceneObject = structuredClone(o);
     copy.id = idMap.get(o.id)!;
     copy.parentId = o.parentId ? (idMap.get(o.parentId) ?? null) : null;
+    remapObjectReferences(copy.script, idMap);
     if (!o.parentId) copy.position = [at[0], o.position[1], at[1]];
     return copy;
   });
@@ -126,12 +137,13 @@ export function normalizeTemplate(raw: unknown): Template {
   if (typeof r.version === 'number' && r.version > TEMPLATE_VERSION) throw new Error('这个模板来自更新版本的工坊');
   if (!Array.isArray(r.objects) || r.objects.length === 0) throw new Error('模板里没有物体');
   // 复用作品的校验：修复非法字段、重复 id、丢失或循环的父级
-  const objects = normalizeProject({ app: 'shapecraft-3d', objects: r.objects.slice(0, MAX_OBJECTS) }).objects;
+  const objects = normalizeProject({ app: 'shapecraft-3d', objects: r.objects }).objects;
   if (!objects.length) throw new Error('模板里没有可用的物体');
   let roots = objects.filter((o) => !o.parentId);
   let list = objects;
   if (roots.length !== 1) {
     // 不止一个根：套一个组合
+    if (objects.length >= MAX_OBJECTS) throw new Error(`模板最多可包含 ${MAX_OBJECTS} 个物体（含外层组合）`);
     const root = createObject('group', { name: str(r.name, '我的模板', 30), position: [0, 0, 0] });
     list = [root, ...objects.map((o) => (o.parentId ? o : { ...o, parentId: root.id }))];
     roots = [root];
@@ -163,12 +175,20 @@ function get(key: string): string | null {
     return null;
   }
 }
-function set(key: string, value: string): boolean {
+
+/** localStorage 没有事务，列表写入失败时恢复原记录，避免留下找不到的模板。 */
+function writeTemplate(id: string, value: string | null, list: TemplateInfo[]) {
+  const key = ITEM_PREFIX + id;
+  const previous = localStorage.getItem(key);
+  const index = JSON.stringify(list);
+  if (value === null) localStorage.removeItem(key);
+  else localStorage.setItem(key, value);
   try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
+    localStorage.setItem(INDEX_KEY, index);
+  } catch (error) {
+    if (previous === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, previous);
+    throw error;
   }
 }
 
@@ -186,10 +206,13 @@ export function saveTemplate(t: Template): string | null {
   const list = listTemplates().filter((x) => x.id !== t.id);
   if (list.length >= MAX_MY_TEMPLATES) return `“我的模板”最多 ${MAX_MY_TEMPLATES} 个，先删掉一些吧`;
   const data: Template = { ...t, updatedAt: Date.now() };
-  if (!set(ITEM_PREFIX + t.id, JSON.stringify(data))) return '浏览器存储空间满了，删掉一些模板或作品再试';
   list.unshift({ id: t.id, name: t.name, emoji: t.emoji, updatedAt: data.updatedAt, objectCount: t.objects.length });
-  set(INDEX_KEY, JSON.stringify(list));
-  return null;
+  try {
+    writeTemplate(t.id, JSON.stringify(data), list);
+    return null;
+  } catch {
+    return '无法保存模板，浏览器存储空间满了或不允许写入。';
+  }
 }
 
 export function loadTemplate(id: string): Template {
@@ -200,11 +223,10 @@ export function loadTemplate(id: string): Template {
 
 export function deleteTemplate(id: string) {
   try {
-    localStorage.removeItem(ITEM_PREFIX + id);
+    writeTemplate(id, null, listTemplates().filter((x) => x.id !== id));
   } catch {
-    /* ignore */
+    throw new Error('无法删除模板，请检查浏览器存储权限。');
   }
-  set(INDEX_KEY, JSON.stringify(listTemplates().filter((x) => x.id !== id)));
 }
 
 export function renameTemplate(id: string, name: string): string | null {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeProject } from '../src/storage/projectIO';
-import { createEmptyProject, createObject, curveFromPreset } from '../src/scene/factory';
+import { importProjectFile, normalizeProject } from '../src/storage/projectIO';
+import { createEmptyProject, createObject, curveFromPreset, MAX_OBJECTS } from '../src/scene/factory';
 
 describe('项目数据读写', () => {
   it('保存再读取后数据保持不变（包含曲线公式、纹理、程序）', () => {
@@ -43,6 +43,18 @@ describe('项目数据读写', () => {
     expect(() => normalizeProject(null)).toThrow();
     expect(() => normalizeProject({ app: 'other', objects: [] })).toThrow();
     expect(() => normalizeProject({ app: 'shapecraft-3d', version: 99, objects: [] })).toThrow(/更新版本/);
+  });
+
+  it('达到场景上限的作品文件可完整载入，超限时拒绝载入', async () => {
+    const p = createEmptyProject('大型场景');
+    const parent = createObject('group');
+    p.objects = Array.from({ length: MAX_OBJECTS - 1 }, () => createObject('box', { parentId: parent.id }));
+    p.objects.push(parent);
+    expect(MAX_OBJECTS).toBeGreaterThan(500);
+    const file = new File([JSON.stringify(p)], 'large.shapecraft.json');
+    expect((await importProjectFile(file)).objects).toEqual(p.objects);
+
+    expect(() => normalizeProject({ ...p, objects: [...p.objects, createObject('box')] })).toThrow(String(MAX_OBJECTS));
   });
 });
 

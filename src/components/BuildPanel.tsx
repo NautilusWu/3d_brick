@@ -1,3 +1,4 @@
+import { memo, useMemo } from 'react';
 import type { ObjectKind, SceneObject } from '../types/scene';
 import {
   addObject,
@@ -5,13 +6,15 @@ import {
   duplicateSelected,
   groupSelected,
   select,
+  selectionHasGroup,
   setBackdrop,
   store,
   ungroupSelected,
   useStore,
 } from '../scene/store';
-import { KIND_EMOJI, KIND_LABELS } from '../scene/factory';
+import { indexChildren, KIND_EMOJI, KIND_LABELS } from '../scene/factory';
 import { Section, Toggle } from '../ui/fields';
+import { ObjectList } from '../ui/ObjectList';
 import { resetCamera } from './Viewport';
 import { BACKDROPS, DEFAULT_BACKDROP } from '../scene/stage';
 
@@ -25,42 +28,49 @@ const SHAPES: { kind: ObjectKind; tip: string }[] = [
   { kind: 'curve', tip: '用数学公式画出的空间曲线（进阶）' },
 ];
 
-function TreeItem({ obj, all, depth, selected }: { obj: SceneObject; all: SceneObject[]; depth: number; selected: string[] }) {
-  const kids = all.filter((o) => o.parentId === obj.id);
+const TreeItem = memo(function TreeItem({ obj, depth, selected }: { obj: SceneObject; depth: number; selected: boolean }) {
   return (
-    <>
-      <button
-        type="button"
-        className={'tree-item' + (selected.includes(obj.id) ? ' selected' : '') + (obj.visible ? '' : ' hidden-obj')}
-        style={{ paddingLeft: 8 + depth * 16 }}
-        onClick={(e) => select(obj.id, e.shiftKey || e.metaKey || e.ctrlKey)}
-        title={KIND_LABELS[obj.kind]}
-      >
-        <span className="tree-emoji">{KIND_EMOJI[obj.kind]}</span>
-        <span className="tree-name">{obj.name}</span>
-        {obj.script?.workspace ? <span className="tree-badge" title="有程序">🧩</span> : null}
-        {obj.faces && Object.values(obj.faces).some(Boolean) ? (
-          <span className="tree-badge" title="画过画">🎨</span>
-        ) : null}
-      </button>
-      {kids.map((k) => (
-        <TreeItem key={k.id} obj={k} all={all} depth={depth + 1} selected={selected} />
-      ))}
-    </>
+    <button
+      type="button"
+      className={'tree-item' + (selected ? ' selected' : '') + (obj.visible ? '' : ' hidden-obj')}
+      style={{ paddingLeft: 8 + depth * 16 }}
+      onClick={(e) => select(obj.id, e.shiftKey || e.metaKey || e.ctrlKey)}
+      title={KIND_LABELS[obj.kind]}
+    >
+      <span className="tree-emoji">{KIND_EMOJI[obj.kind]}</span>
+      <span className="tree-name">{obj.name}</span>
+      {obj.script?.workspace ? <span className="tree-badge" title="有程序">🧩</span> : null}
+      {obj.faces && Object.values(obj.faces).some(Boolean) ? (
+        <span className="tree-badge" title="画过画">🎨</span>
+      ) : null}
+    </button>
   );
-}
+});
 
 export function ObjectTree() {
   const objects = useStore((s) => s.project.objects);
-  const selected = useStore((s) => s.selectedIds);
-  const roots = objects.filter((o) => !o.parentId);
+  const selectedIds = useStore((s) => s.selectedIds);
+  const selected = new Set(selectedIds);
+  const rows = useMemo(() => {
+    const children = indexChildren(objects);
+    const result: { obj: SceneObject; depth: number }[] = [];
+    const append = (parent: string | null, depth: number) => {
+      for (const obj of children.get(parent) ?? []) {
+        result.push({ obj, depth });
+        append(obj.id, depth + 1);
+      }
+    };
+    append(null, 0);
+    return result;
+  }, [objects]);
+  const selectedIndex = selectedIds.length === 1 ? rows.findIndex(({ obj }) => obj.id === selectedIds[0]) : -1;
   return (
-    <div className="tree">
-      {roots.length === 0 && <div className="empty-tip">场景是空的，点上面的形状开始创造吧！</div>}
-      {roots.map((o) => (
-        <TreeItem key={o.id} obj={o} all={objects} depth={0} selected={selected} />
-      ))}
-    </div>
+    <ObjectList count={rows.length} selectedIndex={selectedIndex} empty="场景是空的，点上面的形状开始创造吧！">
+      {(i) => {
+        const { obj, depth } = rows[i];
+        return <TreeItem key={obj.id} obj={obj} depth={depth} selected={selected.has(obj.id)} />;
+      }}
+    </ObjectList>
   );
 }
 
@@ -90,8 +100,7 @@ export function BuildPanel() {
   const transformMode = useStore((s) => s.transformMode);
   const snap = useStore((s) => s.snap);
   const selected = useStore((s) => s.selectedIds);
-  const objects = useStore((s) => s.project.objects);
-  const hasGroup = selected.some((id) => objects.find((o) => o.id === id)?.kind === 'group');
+  const hasGroup = useStore(selectionHasGroup);
 
   return (
     <div className="side-panel">

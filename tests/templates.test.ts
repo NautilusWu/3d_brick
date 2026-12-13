@@ -25,11 +25,12 @@ import { buildGeometry, isLowPoly } from '../src/geometry/buildGeometry';
 class MemoryStorage {
   data = new Map<string, string>();
   quota = Infinity;
+  failIndex = false;
   getItem(k: string) {
     return this.data.get(k) ?? null;
   }
   setItem(k: string, v: string) {
-    if (v.length > this.quota) throw new Error('QuotaExceededError');
+    if (v.length > this.quota || (this.failIndex && k === 'shapecraft:templates')) throw new Error('QuotaExceededError');
     this.data.set(k, String(v));
   }
   removeItem(k: string) {
@@ -37,6 +38,7 @@ class MemoryStorage {
   }
   clear() {
     this.data.clear();
+    this.failIndex = false;
   }
 }
 const storage = new MemoryStorage();
@@ -183,6 +185,22 @@ describe('生成模板 / 放进场景', () => {
     expect(saved.objects).toHaveLength(placed.length);
   });
 
+  it('接近上限的多选只遍历一次层级，支持父级在最后的组合和重复选中', () => {
+    const parent = createObject('group', { position: [8, 1, -3], rotation: [0, 90, 0], scale: [2, 2, 2] });
+    const parts = Array.from({ length: MAX_OBJECTS - 1 }, (_, i) =>
+      createObject('box', { parentId: parent.id, position: [i / 10, 1, 0] }),
+    );
+    const saved = templateFromSelection([...parts, parent], [parts[0].id, ...parts.map((p) => p.id)], '大组合');
+    expect(saved.objects).toHaveLength(MAX_OBJECTS);
+    const [root, first] = saved.objects;
+    const last = saved.objects[saved.objects.length - 1];
+    expect(saved.objects.slice(1).every((o) => o.parentId === root.id)).toBe(true);
+    close3(first.position, [0, 3, (parts.length - 1) / 10]);
+    close3(last.position, [0, 3, -(parts.length - 1) / 10]);
+    close3(last.scale, [2, 2, 2]);
+    expect(parts[0].parentId).toBe(parent.id);
+  });
+
   it('没有选中物体时报错；坏的模板数据报错或被修复', () => {
     expect(() => templateFromSelection([], [], 'x')).toThrow();
     expect(() => normalizeTemplate({ app: 'other', objects: [] })).toThrow();
@@ -231,6 +249,20 @@ describe('我的模板：保存、读取、改名、复制、删除', () => {
     storage.quota = 100;
     expect(saveTemplate(castleTemplate())).toMatch(/存储空间满了/);
     expect(listTemplates()).toHaveLength(0);
+  });
+
+  it('列表写入失败时新建、覆盖和删除都报告失败，原模板和列表保持原样', () => {
+    const original = chickenTemplate();
+    expect(saveTemplate(original)).toBeNull();
+    const before = new Map(storage.data);
+    storage.failIndex = true;
+    expect(saveTemplate(monsterTemplate())).toMatch(/无法保存/);
+    expect(storage.data).toEqual(before);
+    expect(renameTemplate(original.id, '新名字')).toMatch(/无法保存/);
+    expect(storage.data).toEqual(before);
+    expect(() => deleteTemplate(original.id)).toThrow(/无法删除/);
+    expect(storage.data).toEqual(before);
+    expect(loadTemplate(original.id).name).toBe(original.name);
   });
 
   it('损坏的索引不会让列表崩溃', () => {

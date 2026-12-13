@@ -24,6 +24,7 @@ interface WorkspaceJson {
 
 class CompileContext {
   count = 0;
+  usesTouch = false;
   warnings: string[] = [];
   varNames = new Map<string, string>();
   usedVars = new Set<string>();
@@ -95,6 +96,7 @@ function compileExpr(b: BlockJson | undefined, ctx: CompileContext, fallback: nu
     case 'sensing_key':
       return { k: 'keyDown', key: String(b.fields?.KEY ?? 'space') };
     case 'sensing_touching': {
+      ctx.usesTouch = true;
       const t = b.fields?.TARGET;
       return typeof t === 'string' && t && t !== ANY_CHARACTER ? { k: 'touching', target: t.slice(0, 80) } : { k: 'touching' };
     }
@@ -216,10 +218,11 @@ export function compileWorkspace(json: unknown): Program {
     const event = EVENT_BLOCKS[top.type];
     if (!event) continue; // 没有接在“当…”下面的积木不运行
     if (top.enabled === false) continue;
+    if (event === 'touch') ctx.usesTouch = true;
     const handler: Handler = { event, body: compileChain(top.next?.block, ctx) };
     if (event === 'key') handler.arg = String(top.fields?.KEY ?? 'space');
     if (event === 'message') handler.arg = text(top.fields?.MSG, '开始');
     handlers.push(handler);
   }
-  return { handlers, variables: [...ctx.usedVars], warnings: [...new Set(ctx.warnings)] };
+  return { handlers, usesTouch: ctx.usesTouch, variables: [...ctx.usedVars], warnings: [...new Set(ctx.warnings)] };
 }

@@ -1,14 +1,14 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import type { PaintSlot, PolylineParams, SceneObject } from '../types/scene';
 import { FACE_NAMES, isPaintable, resolvePaintSlot } from '../types/scene';
 import { buildGeometry, isLowPoly } from '../geometry/buildGeometry';
-import { getFaceEntry, syncFaceEntry } from '../texture/faceTextures';
+import { editableTexture, sharedTexture } from '../texture/faceTextures';
 import { expressionDataURL } from '../texture/stickers';
 import { store, useStore } from '../scene/store';
-import { paintBridge, uvToCanvas } from '../texture/paintBridge';
+import { paintBridge, paintSlotForHit, uvToCanvas } from '../texture/paintBridge';
 import { runtime } from '../runtime/controller';
 import { DEG } from '../scene/transforms';
 
@@ -21,7 +21,7 @@ export interface PickHandler {
 
 interface Props {
   obj: SceneObject;
-  childrenMap: Map<string | null, SceneObject[]>;
+  childrenMap?: Map<string | null, SceneObject[]>;
   onPick: PickHandler;
   onHover: (obj: SceneObject | null) => void;
 }
@@ -59,26 +59,50 @@ function SlotMaterial({
   attach: string;
   mat: MatProps;
 }) {
-  let texture: THREE.Texture | null = null;
-  if (layer || forceTexture) {
-    const entry = getFaceEntry(obj.id, slot);
-    syncFaceEntry(entry, color, layer);
-    texture = entry.texture;
-  }
-  return texture ? (
-    <meshStandardMaterial key={`${slot}-tex-${mat.flatShading ? 'flat' : 'smooth'}`} attach={attach} map={texture} color="#ffffff" {...mat} />
+  const material = useRef<THREE.MeshStandardMaterial>(null);
+  const edit = useRef<ReturnType<typeof editableTexture>>();
+  const sharedLayer = forceTexture ? null : layer;
+  const baseColor = forceTexture ? null : color;
+
+  // 在提交到场景后才获取纹理，取消的渲染不会增加引用数。
+  useLayoutEffect(() => {
+    const target = material.current;
+    if (!target) return;
+    if (forceTexture) {
+      const handle = editableTexture(obj.id, slot);
+      edit.current = handle;
+      target.map = handle.texture;
+      return () => {
+        edit.current = undefined;
+        handle.release();
+      };
+    }
+    if (!sharedLayer || !baseColor) return;
+    const handle = sharedTexture(slot, baseColor, sharedLayer);
+    target.map = handle.texture;
+    return handle.release;
+  }, [obj.id, slot, forceTexture, sharedLayer, baseColor, mat.flatShading]);
+  useLayoutEffect(() => {
+    edit.current?.sync(color, layer);
+  }, [color, layer, forceTexture, mat.flatShading, obj.id, slot]);
+
+  return layer || forceTexture ? (
+    <meshStandardMaterial ref={material} key={`tex-${mat.flatShading}`} attach={attach} color="#ffffff" {...mat} />
   ) : (
-    <meshStandardMaterial key={`${slot}-plain-${mat.flatShading ? 'flat' : 'smooth'}`} attach={attach} color={color} {...mat} />
+    <meshStandardMaterial key={`plain-${mat.flatShading}`} attach={attach} color={color} {...mat} />
   );
 }
 
 function PaintableMaterials({ obj, color, paintSlot }: { obj: SceneObject; color: string; paintSlot: PaintSlot | null }) {
-  useStore((s) => s.runtimeVersion); // 表情变化时重绘
-  const override = runtime.active ? runtime.overrides.get(obj.id) : undefined;
-  const exprLayer = resolveExpression(override?.expression, obj);
+  const expression = useStore(() => runtime.active ? runtime.overrides.get(obj.id)?.expression : undefined);
+  const exprLayer = resolveExpression(expression, obj);
   const m = obj.material;
   const mat: MatProps = { flatShading: isLowPoly(obj.params), roughness: m.roughness, metalness: m.metalness, transparent: m.opacity < 1, opacity: m.opacity };
 
+  // 仅当前绘画目标需要分面，其他纯色零件继续使用单个材质。
+  if (!paintSlot && !exprLayer && !Object.values(obj.faces ?? {}).some(Boolean)) {
+    return <meshStandardMaterial key="solid" color={color} {...mat} />;
+  }
   if (obj.kind === 'box') {
     return (
       <>
@@ -130,14 +154,6 @@ function PaintableMaterials({ obj, color, paintSlot }: { obj: SceneObject; color
   );
 }
 
-/** 三角面的材质编号 → 绘画槽 */
-export function slotFromMaterialIndex(kind: SceneObject['kind'], mi: number): PaintSlot | null {
-  if (kind === 'box') return FACE_NAMES[mi] ?? null;
-  if (kind === 'sphere') return 'surface';
-  if (kind === 'cylinder' || kind === 'cone') return mi === 1 ? 'capTop' : mi === 2 ? 'capBottom' : 'surface';
-  return null;
-}
-
 /** 当前绘画模式下，这个物体正在画的槽（不是绘画目标则为 null） */
 function usePaintSlot(obj: SceneObject): PaintSlot | null {
   return useStore((s) => {
@@ -151,10 +167,7 @@ function useSurfacePainting(obj: SceneObject, paintSlot: PaintSlot | null) {
   const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null;
   const painting = useRef(false);
 
-  const slotOf = (e: ThreeEvent<PointerEvent>): PaintSlot | null => {
-    const mi = e.face?.materialIndex ?? 0;
-    return slotFromMaterialIndex(obj.kind, mi);
-  };
+  const slotOf = (e: ThreeEvent<PointerEvent>) => paintSlotForHit(obj.kind, e);
 
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (!paintSlot || e.button !== 0 || !e.uv) return;
@@ -225,6 +238,11 @@ function ObjectGeometry({
     const curve = new THREE.CatmullRomCurve3(built.linePoints.map((p) => new THREE.Vector3(...p)));
     return new THREE.TubeGeometry(curve, Math.min(600, built.linePoints.length), 0.12, 6, false);
   }, [built]);
+  // geometry 作为属性传给 mesh，卸载或改参数时由创建者释放。
+  useEffect(() => () => {
+    built.geometry?.dispose();
+    pickGeometry?.dispose();
+  }, [built, pickGeometry]);
   const paintSlot = usePaintSlot(obj);
   const paintHandlers = useSurfacePainting(obj, paintSlot);
 
@@ -293,26 +311,20 @@ function RoadMaterials({ road, spans, color }: { road: NonNullable<PolylineParam
 
 export const SceneObjectView = memo(function SceneObjectView({ obj, childrenMap, onPick, onHover }: Props) {
   const ref = useRef<THREE.Group | null>(null);
-  const wasActive = useRef(false);
-  useStore((s) => s.runtimeVersion);
-  const override = runtime.active ? runtime.overrides.get(obj.id) : undefined;
-  const color = (runtime.active && runtime.colorFor(obj.id)) || obj.color;
-  const visible = override?.visible ?? obj.visible;
+  const wasMoving = useRef(false);
+  const color = useStore(() => runtime.active ? runtime.colorFor(obj.id) : undefined) ?? obj.color;
+  const visible = useStore(() => runtime.active ? runtime.overrides.get(obj.id)?.visible : undefined) ?? obj.visible;
 
-  // 运行时：每帧把执行器算出的位置/旋转/大小应用到物体上
+  // 只更新有程序覆盖的角色。重置或重跑后恢复上次改过的变换。
   useFrame(() => {
+    const o = runtime.active ? runtime.overrides.get(obj.id) : undefined;
     const g = ref.current;
-    if (!g) return;
-    if (runtime.active || wasActive.current) {
-      const o = runtime.active ? runtime.overrides.get(obj.id) : undefined;
-      const p = o?.position ?? obj.position;
-      const r = o?.rotation ?? obj.rotation;
-      const s = o?.scale ?? obj.scale;
-      g.position.set(p[0], p[1], p[2]);
-      g.rotation.set(r[0] * DEG, r[1] * DEG, r[2] * DEG);
-      g.scale.set(s[0] || 1e-4, s[1] || 1e-4, s[2] || 1e-4);
-      wasActive.current = runtime.active;
-    }
+    if (!g || (!o && !wasMoving.current)) return;
+    const { position, rotation, scale } = o ?? obj;
+    g.position.set(...position);
+    g.rotation.set(rotation[0] * DEG, rotation[1] * DEG, rotation[2] * DEG);
+    g.scale.set(scale[0] || 1e-4, scale[1] || 1e-4, scale[2] || 1e-4);
+    wasMoving.current = !!o;
   });
 
   useEffect(() => {
@@ -322,7 +334,7 @@ export const SceneObjectView = memo(function SceneObjectView({ obj, childrenMap,
     };
   }, [obj.id]);
 
-  const kids = childrenMap.get(obj.id) ?? [];
+  const kids = childrenMap?.get(obj.id) ?? [];
   return (
     <group
       ref={(g) => {
@@ -339,7 +351,7 @@ export const SceneObjectView = memo(function SceneObjectView({ obj, childrenMap,
     >
       {obj.kind !== 'group' && <ObjectGeometry obj={obj} color={color} onPick={onPick} onHover={onHover} />}
       {kids.map((k) => (
-        <SceneObjectView key={k.id} obj={k} childrenMap={childrenMap} onPick={onPick} onHover={onHover} />
+        <SceneObjectView key={k.id} obj={k} childrenMap={k.kind === 'group' ? childrenMap : undefined} onPick={onPick} onHover={onHover} />
       ))}
     </group>
   );

@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import type { Project } from '../types/scene';
 import { objectRegistry } from '../scene/registry';
 
@@ -83,13 +81,14 @@ const safeName = (p: Project) => (p.meta.name || '我的作品').replace(/[\\/:*
 export async function exportGLB(project: Project): Promise<number> {
   const { root, count } = buildExportRoot(project);
   if (!count) throw new Error('场景里没有可以导出的立体物体');
+  const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
   const result = await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true });
   download(result as ArrayBuffer, `${safeName(project)}.glb`, 'model/gltf-binary');
   return count;
 }
 
 /** 导出 STL（二进制）。返回导出的网格数量 */
-export function exportSTL(project: Project): number {
+export async function exportSTL(project: Project): Promise<number> {
   const { root, count } = buildExportRoot(project);
   if (!count) throw new Error('场景里没有可以导出的立体物体');
   // 3D 打印软件通常 Z 轴朝上、单位是毫米
@@ -98,6 +97,7 @@ export function exportSTL(project: Project): number {
   wrapper.scale.setScalar(STL_MM_PER_UNIT);
   wrapper.add(root);
   wrapper.updateMatrixWorld(true);
+  const { STLExporter } = await import('three/examples/jsm/exporters/STLExporter.js');
   const data = new STLExporter().parse(wrapper, { binary: true }) as DataView;
   download(data, `${safeName(project)}.stl`, 'model/stl');
   return count;

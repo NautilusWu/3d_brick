@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FaceName, PaintSlot, SceneObject } from '../types/scene';
 import { FACE_LABELS, isCapSlot, isPaintable, paintCanvasSize, paintSlotsFor, resolvePaintSlot, SLOT_LABELS } from '../types/scene';
 import { addObject, getObject, store, toast, undo, updateObject, useStore } from '../scene/store';
@@ -7,6 +7,7 @@ import { composeLive, loadImage } from '../texture/faceTextures';
 import { EXPRESSIONS, STICKERS, TEXTURE_SIZE } from '../texture/stickers';
 import { paintBridge } from '../texture/paintBridge';
 import { Section } from '../ui/fields';
+import { ObjectList } from '../ui/ObjectList';
 
 const BRUSH_COLORS = ['#222222', '#ffffff', '#ff4d4f', '#ff922b', '#ffd43b', '#51cf66', '#339af0', '#845ef7', '#f06595', '#8d5524'];
 
@@ -99,7 +100,7 @@ export function PaintSidePanel() {
   const objects = useStore((s) => s.project.objects);
   const face = useStore((s) => s.paintFace);
   const obj = usePaintTarget();
-  const paintables = objects.filter((o) => isPaintable(o.kind));
+  const paintables = useMemo(() => objects.filter((o) => isPaintable(o.kind)), [objects]);
 
   return (
     <div className="side-panel">
@@ -120,21 +121,23 @@ export function PaintSidePanel() {
         <div className="hint">在 3D 上画画时视角不会转动；在空白处拖动可以转视角。</div>
       </Section>
       <Section title="🎨 可以画画的物体">
-        {paintables.length === 0 && <div className="empty-tip">还没有方块、球或圆柱哦</div>}
-        <div className="tree">
-          {paintables.map((b) => (
-            <button
-              key={b.id}
-              type="button"
-              className={'tree-item' + (b.id === obj?.id ? ' selected' : '')}
-              onClick={() => store.set({ selectedIds: [b.id] })}
-            >
-              <span className="tree-emoji">{KIND_EMOJI[b.kind]}</span>
-              <span className="tree-name">{b.name}</span>
-              {b.faces && Object.values(b.faces).some(Boolean) && <span className="tree-badge">🎨</span>}
-            </button>
-          ))}
-        </div>
+        <ObjectList count={paintables.length} selectedIndex={obj ? paintables.indexOf(obj) : -1} empty="还没有方块、球或圆柱哦">
+          {(i) => {
+            const b = paintables[i];
+            return (
+              <button
+                key={b.id}
+                type="button"
+                className={'tree-item' + (b.id === obj?.id ? ' selected' : '')}
+                onClick={() => store.set({ selectedIds: [b.id] })}
+              >
+                <span className="tree-emoji">{KIND_EMOJI[b.kind]}</span>
+                <span className="tree-name">{b.name}</span>
+                {b.faces && Object.values(b.faces).some(Boolean) && <span className="tree-badge">🎨</span>}
+              </button>
+            );
+          }}
+        </ObjectList>
         <div className="action-grid" style={{ marginTop: 6 }}>
           <button type="button" className="act-btn" onClick={() => addObject('box', { params: { kind: 'box', width: 1.5, height: 1.5, depth: 1.5 } })}>
             ➕ 方块
@@ -162,6 +165,7 @@ export function PaintWorkspace() {
   const stroking = useRef(false);
   const committed = useRef<{ key: string; data: string | null } | null>(null);
   const liveFrame = useRef(0);
+  const loadingLayer = useRef(false);
 
   const objId = obj?.id;
   const slot: PaintSlot = obj ? resolvePaintSlot(obj.kind, face) : face;
@@ -169,27 +173,44 @@ export function PaintWorkspace() {
   const layerData = obj?.faces?.[slot] ?? null;
   const key = `${objId}:${slot}`;
 
-  // 切换面 / 撤销 时，从项目数据重新载入画布
-  useEffect(() => {
+  const cancelPreview = useCallback(() => {
+    if (liveFrame.current) cancelAnimationFrame(liveFrame.current);
+    liveFrame.current = 0;
+    stroking.current = false;
+    last.current = null;
+  }, []);
+
+  // 画布会在物体间复用，切换目标时立即取消旧画笔和上一面的实时预览。
+  useLayoutEffect(() => cancelPreview, [key, cancelPreview]);
+
+  // 只跳过画笔自己刚提交的那一帧。切换目标或撤销时，重新读取最新图层。
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !objId) return;
-    if (committed.current && committed.current.key === key && committed.current.data === layerData) return;
-    committed.current = { key, data: layerData };
+    const ownCommit = committed.current;
+    committed.current = null;
+    if (!canvas || !objId || (ownCommit?.key === key && ownCommit.data === layerData)) return;
+    cancelPreview();
     const ctx = canvas.getContext('2d')!;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (layerData) {
-      let cancelled = false;
-      loadImage(layerData).then((img) => {
-        if (cancelled) return;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-  }, [key, layerData, objId]);
+    if (!layerData) return;
+
+    let cancelled = false;
+    loadingLayer.current = true;
+    loadImage(layerData).then((img) => {
+      if (cancelled) return;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      loadingLayer.current = false;
+    }).catch(() => {
+      if (cancelled) return;
+      loadingLayer.current = false;
+      toast('无法读取这面的图画，重新绘画会替换原图。', 'error');
+    });
+    return () => {
+      cancelled = true;
+      loadingLayer.current = false;
+    };
+  }, [key, layerData, objId, cancelPreview]);
 
   const live = useCallback(() => {
     if (liveFrame.current) return;
@@ -231,6 +252,10 @@ export function PaintWorkspace() {
 
   const beginAt = (p: Pt) => {
     if (!obj || store.get().runState !== 'idle' || !canvasRef.current) return false;
+    if (loadingLayer.current) {
+      toast('正在读取图画，请稍后再画。');
+      return false;
+    }
     if (tool === 'sticker') {
       const def = STICKERS.find((s) => s.id === sticker);
       ctx2d().globalCompositeOperation = 'source-over';
@@ -265,7 +290,7 @@ export function PaintWorkspace() {
   // 让 3D 视口可以用同一套工具在表面上画
   const actions = useRef({ beginAt, moveTo, endStroke });
   actions.current = { beginAt, moveTo, endStroke };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!objId) return;
     paintBridge.current = {
       objectId: objId,
@@ -465,14 +490,17 @@ export function PaintWorkspace() {
                   src={ex.data}
                   alt={ex.name}
                   title={`${ex.name}（点击画到当前面）`}
-                  onClick={() => {
-                    loadImage(ex.data).then((img) => {
-                      if (!canvasRef.current) return;
-                      ctx2d().clearRect(0, 0, W, H);
-                      ctx2d().drawImage(img, 0, 0, W, H);
-                      live();
-                      commitLayer();
-                    });
+                  onClick={(event) => {
+                    // 直接使用已显示的原图，避免异步回调写入切换后的画布。
+                    const img = event.currentTarget;
+                    if (!img.complete || !img.naturalWidth) {
+                      toast('表情尚未载入，请稍后再试。', 'error');
+                      return;
+                    }
+                    ctx2d().clearRect(0, 0, W, H);
+                    ctx2d().drawImage(img, 0, 0, W, H);
+                    live();
+                    commitLayer();
                   }}
                 />
                 <button

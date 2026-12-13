@@ -1,4 +1,5 @@
-import type { PaintSlot } from '../types/scene';
+import type { Intersection, Mesh } from 'three';
+import { FACE_NAMES, type ObjectKind, type PaintSlot } from '../types/scene';
 
 /**
  * 3D 视口 ↔ 绘画编辑器 的桥梁。
@@ -22,4 +23,18 @@ export const paintBridge: { current: PaintBridge | null } = { current: null };
 /** 把三角面上的 UV（0~1，v 向上）换算成画布像素坐标（y 向下） */
 export function uvToCanvas(uv: { x: number; y: number }, width: number, height: number) {
   return { x: uv.x * width, y: (1 - uv.y) * height };
+}
+
+/** 单材质网格的命中结果总是材质 0，仍可从三角形所属分组得到真正的面。 */
+export function paintSlotForHit(kind: ObjectKind, hit: Intersection): PaintSlot | null {
+  const mesh = hit.object as Mesh;
+  let mi = hit.face?.materialIndex ?? 0;
+  if (mesh.isMesh && !Array.isArray(mesh.material) && hit.faceIndex != null) {
+    const offset = hit.faceIndex * 3;
+    mi = mesh.geometry.groups.find((g) => offset >= g.start && offset < g.start + g.count)?.materialIndex ?? mi;
+  }
+  if (kind === 'box') return FACE_NAMES[mi] ?? null;
+  if (kind === 'sphere') return 'surface';
+  if (kind === 'cylinder' || kind === 'cone') return mi === 1 ? 'capTop' : mi === 2 ? 'capBottom' : 'surface';
+  return null;
 }

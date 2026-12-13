@@ -59,6 +59,8 @@ export interface Handler {
 }
 
 export interface Program {
+  /** 含碰撞事件或任意层级的碰撞条件时才需要逐帧检测。 */
+  usesTouch?: boolean;
   handlers: Handler[];
   variables: string[];
   warnings: string[];

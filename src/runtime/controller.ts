@@ -1,4 +1,5 @@
 import { compileWorkspace } from '../blocks/compiler';
+import { flushPendingWorkspace } from '../blocks/pendingWorkspace';
 import { objectRegistry } from '../scene/registry';
 import { playSound } from './sound';
 import { normalizeKey } from './program';
@@ -6,7 +7,7 @@ import { findFaceBox } from '../scene/factory';
 import { getState, store, toast } from '../scene/store';
 import { Runtime } from './executor';
 import type { Program } from './program';
-import { buildHull, touchingPairsOf, type Hull } from './collision';
+import { buildHull, forEachTouch, type Hull, type HullCache } from './collision';
 
 /** 场景 ↔ 执行器 的桥梁 */
 export const runtime = new Runtime({
@@ -14,18 +15,21 @@ export const runtime = new Runtime({
   frame: () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
   onVisualChange: () => store.set((s) => ({ runtimeVersion: s.runtimeVersion + 1 })),
   onError: (msg) => {
+    stopTouchLoop();
     toast(msg, 'error');
     store.set({ runState: 'stopped' });
   },
   findFaceBox: (ownerId) => findFaceBox(getState().project.objects, ownerId)?.id,
   isKeyDown: (key) => (key === 'any' ? pressedKeys.size > 0 : pressedKeys.has(key)),
-  isTouching: (ownerId, targetId) =>
-    [...touchingPairs].some((p) => {
-      const ids = p.split('|');
-      return ids.includes(ownerId) && (!targetId || ids.includes(targetId));
-    }),
+  isTouching: (ownerId, targetId) => {
+    const targets = contacts.get(ownerId);
+    return targetId ? !!targets?.has(targetId) : !!targets?.size;
+  },
   playSound,
-  onStopAll: () => store.set({ runState: 'stopped' }),
+  onStopAll: () => {
+    stopTouchLoop();
+    store.set({ runState: 'stopped' });
+  },
 });
 
 /* ------------------------------ 键盘 ------------------------------ */
@@ -55,9 +59,11 @@ if (typeof window !== 'undefined') {
 
 /* ------------------------------ 碰撞 ------------------------------ */
 
-/** 正在接触的角色对，形如 "idA|idB"（idA < idB） */
-const touchingPairs = new Set<string>();
+/** 只为使用碰撞积木的角色记录接触对象，条件积木可直接查询。 */
+let contacts = new Map<string, Set<string>>();
 let touchLoop = 0;
+const touchOwners = new Set<string>();
+let hullCache: HullCache = new WeakMap();
 
 /** 场景根部、正在显示的角色的碰撞外形 */
 function currentHulls() {
@@ -67,40 +73,48 @@ function currentHulls() {
     const visible = runtime.active ? (runtime.overrides.get(o.id)?.visible ?? o.visible) : o.visible;
     const obj3d = objectRegistry.get(o.id);
     if (!visible || !obj3d) continue;
-    const hull = buildHull(obj3d);
+    const hull = buildHull(obj3d, hullCache);
     if (hull) out.push({ id: o.id, hull });
   }
   return out;
 }
 
 /** 每帧检查角色的零件是否互相碰到；刚碰上时触发“当碰到其他角色” */
-function checkTouches() {
-  touchLoop = requestAnimationFrame(checkTouches);
+function checkTouches(initial = false) {
   if (!runtime.active || getState().runState !== 'running') return;
-  const now = touchingPairsOf(currentHulls());
-  for (const pair of now) {
-    if (touchingPairs.has(pair)) continue;
-    const [a, b] = pair.split('|');
-    runtime.fire('touch', a);
-    runtime.fire('touch', b);
+  touchLoop = requestAnimationFrame(() => checkTouches());
+  const now = new Map<string, Set<string>>();
+  function record(owner: string, other: string) {
+    if (!touchOwners.has(owner)) return;
+    let targets = now.get(owner);
+    if (!targets) {
+      targets = new Set();
+      now.set(owner, targets);
+    }
+    targets.add(other);
+    if (!initial && !contacts.get(owner)?.has(other)) runtime.fire('touch', owner);
   }
-  touchingPairs.clear();
-  now.forEach((p) => touchingPairs.add(p));
+  forEachTouch(currentHulls(), touchOwners, (a, b) => {
+    record(a, b);
+    record(b, a);
+  });
+  contacts = now;
 }
 
-function startTouchLoop() {
-  cancelAnimationFrame(touchLoop);
-  touchingPairs.clear();
+function startTouchLoop(programs: Map<string, Program>) {
+  stopTouchLoop();
+  for (const [id, program] of programs) if (program.usesTouch) touchOwners.add(id);
+  if (!touchOwners.size) return;
   // 第一帧先记录“已经挨在一起”的角色，避免一开始就触发
-  requestAnimationFrame(() => {
-    touchingPairsOf(currentHulls()).forEach((p) => touchingPairs.add(p));
-    touchLoop = requestAnimationFrame(checkTouches);
-  });
+  touchLoop = requestAnimationFrame(() => checkTouches(true));
 }
 
 function stopTouchLoop() {
-  cancelAnimationFrame(touchLoop);
-  touchingPairs.clear();
+  if (touchLoop) cancelAnimationFrame(touchLoop);
+  touchLoop = 0;
+  touchOwners.clear();
+  contacts.clear();
+  hullCache = new WeakMap();
 }
 
 function compileAll(): Map<string, Program> {
@@ -122,10 +136,11 @@ function compileAll(): Map<string, Program> {
 
 /** 点击“运行”：进入试玩模式并触发“当点击运行” */
 export function runProject() {
+  flushPendingWorkspace();
   const programs = compileAll();
   runtime.start(getState().project.objects, programs);
   store.set((s) => ({ runState: 'running', mode: 'play', selectedIds: [], runtimeVersion: s.runtimeVersion + 1 }));
-  startTouchLoop();
+  startTouchLoop(programs);
   const n = runtime.fire('run');
   if (programs.size === 0) {
     toast('还没有程序哦～去“编程”模式拼积木吧', 'info');
@@ -137,6 +152,7 @@ export function runProject() {
 /** 停止：所有程序停下，物体停在当前位置 */
 export function stopProject() {
   if (getState().runState === 'idle') return;
+  stopTouchLoop();
   runtime.halt();
   store.set({ runState: 'stopped' });
 }

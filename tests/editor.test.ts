@@ -20,9 +20,93 @@ import {
   worldMatrixOf,
   worldTransformOf,
 } from '../src/scene/transforms';
-import { createEmptyProject, createObject } from '../src/scene/factory';
-import { DEFAULT_PREFS, getState, loadProject, sanitizePrefs, setPrefs, store, undo } from '../src/scene/store';
+import { createEmptyProject, createObject, MAX_OBJECTS } from '../src/scene/factory';
+import { addObject, DEFAULT_PREFS, deleteSelected, duplicateSelected, getState, groupSelected, loadProject, sanitizePrefs, setPrefs, store, undo, ungroupSelected } from '../src/scene/store';
 import type { SceneObject, Vec3 } from '../src/types/scene';
+import { compileWorkspace } from '../src/blocks/compiler';
+import { instantiateTemplate } from '../src/templates/template';
+
+it('多选父子层级只复制或删除一次，同时拆开嵌套组合保持世界位置', () => {
+  const a = createObject('group', { position: [7, 1, 1], rotation: [0, 90, 0] });
+  const b = createObject('group', { parentId: a.id, position: [1, 2, 3], scale: [2, 2, 2] });
+  const child = createObject('box', { parentId: b.id, position: [2, 0, 0] });
+  const other = createObject('sphere');
+  const p = { ...createEmptyProject(), objects: [a, child, b, other] };
+  const select = [a.id, b.id, child.id];
+  loadProject(p, { select });
+  store.set({ runState: 'idle' });
+  duplicateSelected();
+  const [copy, box, inner] = getState().project.objects.slice(4);
+  expect(getState().project.objects).toHaveLength(7);
+  expect(inner.parentId).toBe(copy.id);
+  expect(box.parentId).toBe(inner.id);
+  expect(getState().selectedIds).toEqual([copy.id]);
+  store.set({ selectedIds: [copy.id, box.id] });
+  deleteSelected();
+  expect(getState().project.objects).toEqual(p.objects);
+  store.set({ selectedIds: select });
+  ungroupSelected();
+  const result = getState().project.objects;
+  expect(result).toHaveLength(2);
+  expect(result[0].parentId).toBeNull();
+  expect(getState().selectedIds).toEqual([child.id]);
+  expect(worldTransformOf(result, child.id)).toEqual(worldTransformOf(p.objects, child.id));
+  undo();
+  expect(getState().project.objects).toEqual(p.objects);
+});
+
+it('复制赛车和赛道时重连内部分支中的路线，保留指向场景其他物体的引用', () => {
+  const route = createObject('polyline');
+  const external = createObject('box');
+  const car = createObject('box', { script: { workspace: { blocks: { blocks: [
+    { type: 'event_run', next: { block: {
+      type: 'control_repeat', inputs: { DO: { block: {
+        type: 'motion_drive_lap', fields: { ROUTE: route.id }, next: { block: {
+          type: 'motion_drive_lap', fields: { ROUTE: external.id },
+        } },
+      } } },
+    } } },
+  ] } } } });
+  const p = createEmptyProject('复制赛车');
+  p.objects = [car, route, external];
+  loadProject(p, { select: [car.id, route.id] });
+  store.set({ runState: 'idle' });
+  duplicateSelected();
+  const [copiedCar, copiedRoute] = getState().project.objects.slice(3);
+  const [placedCar, placedRoute] = instantiateTemplate({ objects: [car, route] });
+  const routesUsedBy = (owner: SceneObject) => {
+    const [loop] = compileWorkspace(owner.script?.workspace).handlers[0].body;
+    if (loop.k !== 'repeat') throw new Error('应保留重复积木');
+    return loop.body.map((block) => block.k === 'driveLap' ? block.route : undefined);
+  };
+  expect(routesUsedBy(car)).toEqual([route.id, external.id]);
+  expect(routesUsedBy(copiedCar)).toEqual([copiedRoute.id, external.id]);
+  expect(routesUsedBy(placedCar)).toEqual([placedRoute.id, external.id]);
+});
+
+describe('场景物体上限', () => {
+  it('可添加、复制和组合到同一上限，超过上限时保留场景', () => {
+    const p = createEmptyProject('大型场景');
+    p.objects = Array.from({ length: MAX_OBJECTS - 3 }, () => createObject('box'));
+    loadProject(p);
+    store.set({ runState: 'idle' });
+    expect(addObject('box', { position: [2, 0.5, 0] })).not.toBeNull();
+    duplicateSelected();
+    expect(getState().project.objects).toHaveLength(MAX_OBJECTS - 1);
+
+    const selection = p.objects.slice(0, 2).map((o) => o.id);
+    store.set({ selectedIds: selection });
+    groupSelected();
+    const full = getState().project;
+    expect(full.objects).toHaveLength(MAX_OBJECTS);
+    expect(addObject('box')).toBeNull();
+    store.set({ selectedIds: p.objects.slice(2, 4).map((o) => o.id) });
+    duplicateSelected();
+    groupSelected();
+    expect(getState().project).toBe(full);
+    expect(getState().toast?.text).toContain(String(MAX_OBJECTS));
+  });
+});
 
 /* ---------------------------- 假的计时器 ---------------------------- */
 

@@ -1168,6 +1168,25 @@ input {
   flex-direction: column;
   gap: 6px;
 }
+.folder-save-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+}
+.folder-save-form input {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.folder-save-form [role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
+  color: #b42318;
+}
 .saved-item {
   display: flex;
   align-items: center;
@@ -1870,4 +1889,22 @@ input {
   .tpl-shapes {
     grid-template-columns: repeat(4, 1fr);
   }
+}
+
+/* 物体列表用内层撑开滚动范围，屏幕外的行无需创建按钮。 */
+.tree-window {
+  position: relative;
+  flex: none;
+  overflow-anchor: none;
+}
+.tree-window > [role="listitem"] {
+  position: absolute;
+  width: 100%;
+}
+.tree-window .tree-item {
+  height: 32px;
+  width: 100%;
+}
+.tree-window .tree-item:focus-visible {
+  outline-offset: -2px;
 }

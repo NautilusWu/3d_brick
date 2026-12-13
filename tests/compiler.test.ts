@@ -121,3 +121,14 @@ describe('积木 → 结构化指令', () => {
     expect(compileWorkspace({}).handlers).toEqual([]);
   });
 });
+
+it('只有启用的碰撞事件或条件才启动碰撞检测，包括循环内的条件', () => {
+  const compile = (...blocks: unknown[]) => compileWorkspace({ blocks: { blocks } }).usesTouch;
+  const cond = { type: 'logic_negate', inputs: { BOOL: { block: { type: 'sensing_touching' } } } };
+  const branch = { type: 'control_if', inputs: { COND: { block: cond } } };
+  const loop = { type: 'control_forever', inputs: { DO: { block: branch } } };
+  expect(compile({ type: 'event_run', next: { block: loop } })).toBe(true);
+  expect(compile({ type: 'event_touch' })).toBe(true);
+  expect(compile({ type: 'event_touch', enabled: false }, branch)).toBe(false);
+  expect(compile({ type: 'event_run', next: { block: { type: 'motion_drive_lap' } } })).toBe(false);
+});

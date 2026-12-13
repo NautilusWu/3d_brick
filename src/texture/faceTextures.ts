@@ -2,107 +2,120 @@ import * as THREE from 'three';
 import type { PaintSlot } from '../types/scene';
 import { paintCanvasSize } from '../types/scene';
 
-/**
- * 方块表面纹理管理器。
- * 每个 (物体, 面) 对应一个画布 + CanvasTexture。
- * 画布内容 = 物体底色 + 绘画层（透明 PNG）。
- * 绘画编辑器可以直接拿到同一个纹理并实时刷新，做到“边画边在 3D 上看到”。
- */
-
-export interface FaceTextureEntry {
-  canvas: HTMLCanvasElement;
+interface FaceTexture {
   texture: THREE.CanvasTexture;
-  color: string;
-  layer: string | null;
-  /** 防止旧的图片加载覆盖新的内容 */
   token: number;
 }
 
-const registry = new Map<string, FaceTextureEntry>();
-const imageCache = new Map<string, HTMLImageElement>();
+interface SharedFace extends FaceTexture {
+  users: number;
+}
 
-export const faceKey = (objectId: string, face: string) => `${objectId}:${face}`;
+const shared = new Map<string, Map<string, SharedFace>>();
+const editing = new Map<string, FaceTexture>();
+const pending = new Map<string, Promise<HTMLImageElement>>();
+const images = new Map<string, HTMLImageElement>();
+const IMAGE_CACHE_SIZE = 32;
 
+/** 多个面同时打开同一张图片时只解码一次。失败的任务允许重试。 */
 export function loadImage(src: string): Promise<HTMLImageElement> {
-  const cached = imageCache.get(src);
-  if (cached && cached.complete) return Promise.resolve(cached);
-  return new Promise((resolve, reject) => {
+  const cached = images.get(src);
+  if (cached) return Promise.resolve(cached);
+  const task = pending.get(src);
+  if (task) return task;
+  const result = new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      if (imageCache.size > 200) imageCache.clear();
-      imageCache.set(src, img);
+      if (images.size >= IMAGE_CACHE_SIZE) images.delete(images.keys().next().value!);
+      images.set(src, img);
       resolve(img);
     };
     img.onerror = () => reject(new Error('图片加载失败'));
     img.src = src;
-  });
+  }).finally(() => pending.delete(src));
+  pending.set(src, result);
+  return result;
 }
 
-export function getFaceEntry(objectId: string, face: PaintSlot): FaceTextureEntry {
-  const key = faceKey(objectId, face);
-  let entry = registry.get(key);
-  if (!entry) {
-    const canvas = document.createElement('canvas');
-    [canvas.width, canvas.height] = paintCanvasSize(face);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 4;
-    entry = { canvas, texture, color: '', layer: null, token: 0 };
-    registry.set(key, entry);
-  }
-  return entry;
+function createTexture(slot: PaintSlot): FaceTexture {
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = paintCanvasSize(slot);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return { texture, token: 0 };
 }
 
-/** 立即用一个图层画布（或图片）合成纹理 */
-export function composeNow(entry: FaceTextureEntry, color: string, layer: CanvasImageSource | null) {
-  const ctx = entry.canvas.getContext('2d')!;
+function compose(entry: FaceTexture, color: string, layer: CanvasImageSource | null) {
+  const canvas = entry.texture.image as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d')!;
   ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = color;
-  const { width, height } = entry.canvas;
-  ctx.fillRect(0, 0, width, height);
-  if (layer) ctx.drawImage(layer, 0, 0, width, height);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (layer) ctx.drawImage(layer, 0, 0, canvas.width, canvas.height);
   entry.texture.needsUpdate = true;
 }
 
-/** 根据底色 + dataURL 更新纹理（必要时异步加载图片） */
-export function syncFaceEntry(entry: FaceTextureEntry, color: string, layer: string | null) {
-  if (entry.color === color && entry.layer === layer) return;
-  entry.color = color;
-  entry.layer = layer;
+function sync(entry: FaceTexture, color: string, layer: string | null) {
   const token = ++entry.token;
-  if (!layer) {
-    composeNow(entry, color, null);
-    return;
-  }
-  const cached = imageCache.get(layer);
-  if (cached && cached.complete) {
-    composeNow(entry, color, cached);
-    return;
-  }
-  // 先画底色，避免出现黑色
-  if (entry.token === 1) composeNow(entry, color, null);
-  loadImage(layer)
-    .then((img) => {
-      if (entry.token === token) composeNow(entry, color, img);
-    })
-    .catch(() => {
-      /* 忽略损坏的图片 */
-    });
+  const cached = layer && images.get(layer);
+  if (cached) return compose(entry, color, cached);
+  if (!layer || token === 1) compose(entry, color, null);
+  if (!layer) return;
+  loadImage(layer).then((img) => {
+    if (entry.token === token) compose(entry, color, img);
+  }).catch(() => {
+    if (entry.token === token) compose(entry, color, null);
+  });
 }
 
-export function disposeObjectTextures(objectId: string) {
-  for (const [key, entry] of registry) {
-    if (key.startsWith(objectId + ':')) {
-      entry.texture.dispose();
-      registry.delete(key);
-    }
-  }
-}
-
-/** 绘画时实时刷新（取消尚未完成的图片加载） */
-export function composeLive(objectId: string, face: PaintSlot, color: string, layer: HTMLCanvasElement) {
-  const entry = getFaceEntry(objectId, face);
+function dispose(entry: FaceTexture) {
   entry.token++;
-  entry.color = color;
-  composeNow(entry, color, layer);
+  entry.texture.dispose();
+}
+
+/** 只读面共享已经合成的底色和图案。最后一个使用者离开时释放显存。 */
+export function sharedTexture(slot: PaintSlot, color: string, layer: string) {
+  const key = paintCanvasSize(slot)[0] + ':' + color;
+  const variants = shared.get(layer) ?? new Map<string, SharedFace>();
+  let entry = variants.get(key);
+  if (!entry) {
+    entry = { ...createTexture(slot), users: 0 };
+    variants.set(key, entry);
+    shared.set(layer, variants);
+    sync(entry, color, layer);
+  }
+  const current = entry;
+  current.users++;
+  return {
+    texture: current.texture,
+    release() {
+      if (--current.users > 0) return;
+      variants.delete(key);
+      if (!variants.size) shared.delete(layer);
+      dispose(current);
+    },
+  };
+}
+
+/** 在编辑中的面始终独占画布，画笔和撤销都不能改动其他物体。 */
+export function editableTexture(objectId: string, slot: PaintSlot) {
+  const key = objectId + ':' + slot;
+  const entry = createTexture(slot);
+  editing.set(key, entry);
+  return {
+    texture: entry.texture,
+    sync: (color: string, layer: string | null) => sync(entry, color, layer),
+    release() {
+      if (editing.get(key) === entry) editing.delete(key);
+      dispose(entry);
+    },
+  };
+}
+
+export function composeLive(objectId: string, slot: PaintSlot, color: string, canvas: HTMLCanvasElement) {
+  const entry = editing.get(objectId + ':' + slot);
+  if (!entry) return;
+  entry.token++;
+  compose(entry, color, canvas);
 }

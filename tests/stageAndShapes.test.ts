@@ -121,6 +121,13 @@ describe('更准确的碰撞检测（OBB）', () => {
     expect(hullsTouch(buildHull(gate)!, buildHull(ball)!)).toBe(true);
   });
 
+  it('只有一方使用碰撞积木时保留两侧的接触，跳过无关角色对', () => {
+    const hulls = [0.3, 0, 5, -0.3].map((x, i) => ({ id: String(i), hull: buildHull(cube(x))! }));
+    expect(touchingPairsOf(hulls, new Set(['1']))).toEqual(new Set(['0|1', '1|3']));
+    expect(touchingPairsOf(hulls, new Set())).toEqual(new Set());
+    expect(touchingPairsOf(hulls)).toEqual(new Set(['0|1', '1|3', '0|3']));
+  });
+
   it('隐藏的零件不参与碰撞；结果是排好序的角色对', () => {
     const hidden = cube(0);
     hidden.children[0].visible = false;

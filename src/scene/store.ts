@@ -8,11 +8,11 @@ import type {
   TransformMode,
   WorkMode,
 } from '../types/scene';
-import { createEmptyProject, createObject, descendantIds, MAX_OBJECTS, uid } from './factory';
+import { createEmptyProject, createObject, MAX_OBJECTS, subtreeIds, uid } from './factory';
 import { centroid, fromMatrix, toMatrix } from './transforms';
-import { footprintRadius } from './footprint';
-import { AUTO_PLACE_RINGS } from './world';
-import { disposeObjectTextures } from '../texture/faceTextures';
+import { findFreeSpot, footprintRadius } from './footprint';
+import { remapObjectReferences } from '../blocks/objectReferences';
+import type { FolderFile } from '../storage/projectFile';
 
 /* ------------------------- 一个极小的状态容器 ------------------------- */
 
@@ -131,7 +131,10 @@ export interface AppState {
   showExamples: boolean;
   showOpen: boolean;
   guideOpen: boolean;
-  lastSavedAt: number | null;
+  savedProject: Project | null;
+  libraryRevision: number;
+  folderFile?: FolderFile;
+  savingFolder: boolean;
   prefs: EditorPrefs;
   showTemplates: boolean;
   showSaveTemplate: boolean;
@@ -158,7 +161,9 @@ export const store = createStore<AppState>({
   showExamples: false,
   showOpen: false,
   guideOpen: true,
-  lastSavedAt: null,
+  savedProject: null,
+  libraryRevision: 0,
+  savingFolder: false,
   prefs: loadPrefs(),
   showTemplates: false,
   showSaveTemplate: false,
@@ -234,34 +239,23 @@ export function getObject(id: string | null | undefined): SceneObject | undefine
   return store.get().project.objects.find((o) => o.id === id);
 }
 
-/**
- * 从中心向外一圈圈找一个离其它角色足够远的空位（x, z）。
- * clearance：新东西自己的“半径”，大模板（比如城堡）需要更大的空地。
- */
-export function findFreeSpot(objects: SceneObject[], clearance = 0.6): [number, number] {
-  const taken = objects.filter((o) => !o.parentId).map((o) => ({ p: o.position, r: footprintRadius(objects, o.id) }));
-  const GAP = 0.8;
-  const isFree = (x: number, z: number) =>
-    taken.every(({ p, r }) => Math.hypot(p[0] - x, p[2] - z) > Math.max(2.6, r + clearance + GAP));
-  const ringStep = Math.max(1.5, clearance);
-  for (let ring = 0; ring < AUTO_PLACE_RINGS; ring++) {
-    const r = ring * ringStep;
-    const steps = ring === 0 ? 1 : 8 + ring * 2;
-    for (let i = 0; i < steps; i++) {
-      const a = (i / steps) * Math.PI * 2 + Math.PI / 2; // 优先放在前面（靠近镜头）
-      const x = Math.round(Math.cos(a) * r * 2) / 2;
-      const z = Math.round(Math.sin(a) * r * 2) / 2;
-      if (isFree(x, z)) return [x, z];
-    }
-  }
-  return [0, 0];
+export { findFreeSpot };
+
+export function placementFor(clearance: number) {
+  const spot = findFreeSpot(getState().project.objects, clearance);
+  if (!spot) toast('没有足够的空位，未添加。请先移动或缩小已有物体。', 'error');
+  return spot;
 }
 
 export function addObject(
   kind: ObjectKind,
   opts: Parameters<typeof createObject>[1] = {},
 ): string | null {
-  const { project } = store.get();
+  const { project, runState } = store.get();
+  if (runState !== 'idle') {
+    toast('程序运行中，先点“重置”再添加哦', 'info');
+    return null;
+  }
   if (project.objects.length >= MAX_OBJECTS) {
     toast(`物体太多啦（最多 ${MAX_OBJECTS} 个）`, 'error');
     return null;
@@ -269,7 +263,8 @@ export function addObject(
   const obj = createObject(kind, opts);
   // 新物体稍微错开，避免叠在一起
   if (!opts.position && !opts.parentId) {
-    const spot = findFreeSpot(project.objects, footprintRadius([obj], obj.id));
+    const spot = placementFor(footprintRadius([obj], obj.id));
+    if (!spot) return null;
     obj.position = [spot[0], obj.position[1], spot[1]];
   }
   commit((p) => ({ ...p, objects: [...p.objects, obj] }));
@@ -308,6 +303,12 @@ export function setBackdrop(backdrop: string) {
 
 /* ------------------------------- 选择 ------------------------------- */
 
+export function selectionHasGroup({ selectedIds, project }: AppState) {
+  if (!selectedIds.length) return false;
+  const ids = selectedIds.length > 1 ? new Set(selectedIds) : null;
+  return project.objects.some((o) => o.kind === 'group' && (ids ? ids.has(o.id) : selectedIds[0] === o.id));
+}
+
 export function select(id: string | null, additive = false) {
   const s = store.get();
   if (!id) {
@@ -332,7 +333,7 @@ export function topLevelSelection(objects: SceneObject[], ids: string[]): string
   return ids.filter((id) => {
     let cur = map.get(id)?.parentId;
     let guard = 0;
-    while (cur && guard++ < 100) {
+    while (cur && guard++ < map.size) {
       if (set.has(cur)) return false;
       cur = map.get(cur)?.parentId ?? null;
     }
@@ -343,13 +344,8 @@ export function topLevelSelection(objects: SceneObject[], ids: string[]): string
 export function deleteSelected() {
   const { project, selectedIds } = store.get();
   if (!selectedIds.length) return;
-  const remove = new Set<string>();
-  for (const id of selectedIds) {
-    remove.add(id);
-    descendantIds(project.objects, id).forEach((d) => remove.add(d));
-  }
+  const remove = subtreeIds(project.objects, selectedIds);
   commit((p) => ({ ...p, objects: p.objects.filter((o) => !remove.has(o.id)) }));
-  remove.forEach((id) => disposeObjectTextures(id));
   store.set({ selectedIds: [] });
   toast(`删除了 ${remove.size} 个物体`);
 }
@@ -358,30 +354,25 @@ export function duplicateSelected() {
   const { project, selectedIds } = store.get();
   const tops = topLevelSelection(project.objects, selectedIds);
   if (!tops.length) return;
-  const all = new Set<string>();
-  tops.forEach((id) => {
-    all.add(id);
-    descendantIds(project.objects, id).forEach((d) => all.add(d));
-  });
+  const all = subtreeIds(project.objects, tops);
   if (project.objects.length + all.size > MAX_OBJECTS) {
     toast(`物体太多啦（最多 ${MAX_OBJECTS} 个）`, 'error');
     return;
   }
-  const idMap = new Map<string, string>();
-  all.forEach((id) => idMap.set(id, uid(getObject(id)?.kind ?? 'obj')));
-  const copies: SceneObject[] = project.objects
-    .filter((o) => all.has(o.id))
-    .map((o) => {
-      const isTop = tops.includes(o.id);
-      const copy: SceneObject = structuredClone(o);
-      copy.id = idMap.get(o.id)!;
-      copy.parentId = o.parentId && idMap.has(o.parentId) ? idMap.get(o.parentId)! : o.parentId;
-      if (isTop) {
-        copy.position = [o.position[0] + 1, o.position[1], o.position[2] + 1];
-        copy.name = o.name + ' 副本';
-      }
-      return copy;
-    });
+  const originals = project.objects.filter((o) => all.has(o.id));
+  const idMap = new Map(originals.map((o) => [o.id, uid(o.kind)]));
+  const topIds = new Set(tops);
+  const copies = originals.map((o) => {
+    const copy = structuredClone(o);
+    copy.id = idMap.get(o.id)!;
+    copy.parentId = o.parentId && idMap.has(o.parentId) ? idMap.get(o.parentId)! : o.parentId;
+    remapObjectReferences(copy.script, idMap);
+    if (topIds.has(o.id)) {
+      copy.position = [o.position[0] + 1, o.position[1], o.position[2] + 1];
+      copy.name = o.name + ' 副本';
+    }
+    return copy;
+  });
   commit((p) => ({ ...p, objects: [...p.objects, ...copies] }));
   store.set({ selectedIds: tops.map((id) => idMap.get(id)!) });
   toast('复制好啦');
@@ -396,10 +387,15 @@ export function groupSelected() {
     toast('按住 Shift 点选两个以上的物体，再点“组合”', 'info');
     return;
   }
-  const items = tops.map((id) => getObject(id)!);
+  const set = new Set(tops);
+  const items = project.objects.filter((o) => set.has(o.id));
   const parentId = items[0].parentId;
   if (!items.every((o) => o.parentId === parentId)) {
     toast('只能组合同一层的物体', 'error');
+    return;
+  }
+  if (project.objects.length >= MAX_OBJECTS) {
+    toast(`物体太多啦（最多 ${MAX_OBJECTS} 个）`, 'error');
     return;
   }
   const c = centroid(items.map((o) => o.position));
@@ -409,7 +405,6 @@ export function groupSelected() {
     position: c,
     parentId,
   });
-  const set = new Set(tops);
   commit((p) => {
     const objects = p.objects.map((o) =>
       set.has(o.id)
@@ -429,26 +424,35 @@ export function groupSelected() {
 }
 
 export function ungroupSelected() {
-  const { selectedIds } = store.get();
-  const groups = selectedIds.map((id) => getObject(id)).filter((o): o is SceneObject => o?.kind === 'group');
-  if (!groups.length) {
+  const { selectedIds, project } = store.get();
+  const ids = new Set(selectedIds);
+  const groups = new Map(project.objects.filter((o) => o.kind === 'group' && ids.has(o.id)).map((g) => [g.id, g]));
+  if (!groups.size) {
     toast('先选中一个组合', 'info');
     return;
   }
   const newSelection: string[] = [];
   commit((p) => {
-    let objects = p.objects;
-    for (const g of groups) {
-      const gm = toMatrix(g);
-      objects = objects
-        .filter((o) => o.id !== g.id)
-        .map((o) => {
-          if (o.parentId !== g.id) return o;
-          newSelection.push(o.id);
-          const m = gm.clone().multiply(toMatrix(o));
-          return { ...o, ...fromMatrix(m), parentId: g.parentId };
-        });
+    // 嵌套组合同时拆开时，累积变换到第一个保留的祖先，避免引用已删除的父级。
+    type Parent = { parentId: string | null; matrix: ReturnType<typeof toMatrix> };
+    const parents = new Map<string, Parent>();
+    function resolve(g: SceneObject): Parent {
+      if (parents.has(g.id)) return parents.get(g.id)!;
+      const parent = g.parentId ? groups.get(g.parentId) : undefined;
+      const outer = parent && resolve(parent);
+      const matrix = toMatrix(g);
+      if (outer) matrix.premultiply(outer.matrix);
+      const result = { parentId: outer ? outer.parentId : g.parentId, matrix };
+      parents.set(g.id, result);
+      return result;
     }
+    const objects = p.objects.filter((o) => !groups.has(o.id)).map((o) => {
+      const parent = o.parentId ? groups.get(o.parentId) : undefined;
+      if (!parent) return o;
+      newSelection.push(o.id);
+      const { parentId, matrix } = resolve(parent);
+      return { ...o, ...fromMatrix(toMatrix(o).premultiply(matrix)), parentId };
+    });
     return { ...p, objects };
   });
   store.set({ selectedIds: newSelection });
@@ -490,11 +494,11 @@ export function redo() {
 
 /* ------------------------------ 项目 ------------------------------ */
 
-export function loadProject(project: Project, opts: { select?: string[] } = {}) {
-  const s = store.get();
-  s.project.objects.forEach((o) => disposeObjectTextures(o.id));
+export function loadProject(project: Project, opts: { select?: string[]; folderFile?: FolderFile } = {}) {
   store.set({
     project,
+    savedProject: project,
+    folderFile: opts.folderFile,
     past: [],
     future: [],
     selectedIds: opts.select ?? [],

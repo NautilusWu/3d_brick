@@ -59,11 +59,11 @@ function chainOf(objects: SceneObject[], id: string): SceneObject[] {
   const chain: SceneObject[] = [];
   let cur = map.get(id);
   let guard = 0;
-  while (cur && guard++ < 200) {
-    chain.unshift(cur);
+  while (cur && guard++ < map.size) {
+    chain.push(cur);
     cur = cur.parentId ? map.get(cur.parentId) : undefined;
   }
-  return chain;
+  return chain.reverse();
 }
 
 /** 父级在世界中的矩阵（根部物体的父级就是场景，得到单位矩阵） */

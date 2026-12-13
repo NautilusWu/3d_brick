@@ -62,10 +62,15 @@ export function nudgeSelected(delta: Vec3) {
   const s = getState();
   const tops = topLevelSelection(s.project.objects, s.selectedIds);
   if (!tops.length) return;
+  const localDeltas = new Map<string | null, Vec3>([[null, delta]]);
   patchObjects(
     new Set(tops),
     (o, objects) => {
-      const d = worldDeltaToLocal(objects, o.id, delta);
+      let d = localDeltas.get(o.parentId);
+      if (!d) {
+        d = worldDeltaToLocal(objects, o.id, delta);
+        localDeltas.set(o.parentId, d);
+      }
       return { position: [round3(o.position[0] + d[0]), round3(o.position[1] + d[1]), round3(o.position[2] + d[2])] };
     },
     'nudge-' + tops.join(','),

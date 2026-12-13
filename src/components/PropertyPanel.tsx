@@ -370,7 +370,8 @@ function TransformEditor({ obj, objects }: { obj: SceneObject; objects: SceneObj
 export function PropertyPanel() {
   const selectedIds = useStore((s) => s.selectedIds);
   const objects = useStore((s) => s.project.objects);
-  const selected = selectedIds.map((id) => objects.find((o) => o.id === id)).filter((o): o is SceneObject => !!o);
+  const byId = selectedIds.length > 1 ? new Map(objects.map((o) => [o.id, o])) : null;
+  const selected = selectedIds.map((id) => byId ? byId.get(id) : objects.find((o) => o.id === id)).filter((o): o is SceneObject => !!o);
 
   if (selected.length === 0) {
     return (
