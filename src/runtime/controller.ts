@@ -1,9 +1,10 @@
+import { tr } from '../i18n/language';
 import { compileWorkspace } from '../blocks/compiler';
 import { flushPendingWorkspace } from '../blocks/pendingWorkspace';
-import { objectRegistry } from '../scene/registry';
+import { applyTransform, objectRegistry } from '../scene/registry';
 import { playSound } from './sound';
 import { normalizeKey } from './program';
-import { findFaceBox } from '../scene/factory';
+import { findFaceBox, objectTreeRows } from '../scene/factory';
 import { getState, store, toast } from '../scene/store';
 import { Runtime } from './executor';
 import type { Program } from './program';
@@ -65,54 +66,87 @@ let touchLoop = 0;
 const touchOwners = new Set<string>();
 let hullCache: HullCache = new WeakMap();
 
-/** 场景根部、正在显示的角色的碰撞外形 */
+// 每个实际零件只检测一次。路径由外到内，便于排除共同祖先，区分同一模板里的角色。
+const partPaths = new Map<string, string[]>();
+const watchedParts = new Set<string>();
+// 只有自身和所有祖先都没有程序的零件，才能在同一次试玩内复用世界碰撞体。
+const dynamicPaths = new Map<string, string[]>();
+const staticHulls: { id: string; hull: Hull }[] = [];
+
 function currentHulls() {
-  const out: { id: string; hull: Hull }[] = [];
-  for (const o of getState().project.objects) {
-    if (o.parentId) continue;
-    const visible = runtime.active ? (runtime.overrides.get(o.id)?.visible ?? o.visible) : o.visible;
-    const obj3d = objectRegistry.get(o.id);
-    if (!visible || !obj3d) continue;
-    const hull = buildHull(obj3d, hullCache);
-    if (hull) out.push({ id: o.id, hull });
+  const out = staticHulls.slice();
+  for (const [id, path] of dynamicPaths) {
+    const obj = objectRegistry.get(id);
+    if (!obj || path.some((ancestor) => objectRegistry.get(ancestor)?.visible === false)) continue;
+    const hull = buildHull(obj, hullCache);
+    if (hull) out.push({ id, hull });
   }
   return out;
 }
 
-/** 每帧检查角色的零件是否互相碰到；刚碰上时触发“当碰到其他角色” */
 function checkTouches(initial = false) {
   if (!runtime.active || getState().runState !== 'running') return;
-  touchLoop = requestAnimationFrame(() => checkTouches());
   const now = new Map<string, Set<string>>();
-  function record(owner: string, other: string) {
-    if (!touchOwners.has(owner)) return;
-    let targets = now.get(owner);
-    if (!targets) {
-      targets = new Set();
-      now.set(owner, targets);
+  const entered = new Set<string>();
+  function record(path: string[], other: string[], split: number) {
+    for (let i = split; i < path.length; i++) {
+      const owner = path[i];
+      if (!touchOwners.has(owner)) continue;
+      let targets = now.get(owner);
+      if (!targets) {
+        targets = new Set();
+        now.set(owner, targets);
+      }
+      // 从车头碰到车尾仍是同一辆车。条件可以指定零件，事件按角色触发。
+      if (!initial && !contacts.get(owner)?.has(other[split])) entered.add(owner);
+      for (let j = split; j < other.length; j++) targets.add(other[j]);
     }
-    targets.add(other);
-    if (!initial && !contacts.get(owner)?.has(other)) runtime.fire('touch', owner);
   }
-  forEachTouch(currentHulls(), touchOwners, (a, b) => {
-    record(a, b);
-    record(b, a);
+  forEachTouch(currentHulls(), watchedParts, (a, b) => {
+    const left = partPaths.get(a)!;
+    const right = partPaths.get(b)!;
+    let split = 0;
+    while (left[split] === right[split]) split++;
+    record(left, right, split);
+    record(right, left, split);
   });
   contacts = now;
+  for (const id of entered) if (runtime.hasHandler(id, 'touch')) runtime.fire('touch', id);
+  touchLoop = requestAnimationFrame(() => checkTouches());
 }
 
 function startTouchLoop(programs: Map<string, Program>) {
   stopTouchLoop();
   for (const [id, program] of programs) if (program.usesTouch) touchOwners.add(id);
   if (!touchOwners.size) return;
-  // 第一帧先记录“已经挨在一起”的角色，避免一开始就触发
-  touchLoop = requestAnimationFrame(() => checkTouches(true));
+  const path: string[] = [];
+  for (const { obj, depth } of objectTreeRows(getState().project.objects)) {
+    path.length = depth;
+    path.push(obj.id);
+    if (obj.kind === 'group') continue;
+    const ancestors = path.slice();
+    partPaths.set(obj.id, ancestors);
+    if (path.some((id) => touchOwners.has(id))) watchedParts.add(obj.id);
+    const proxy = objectRegistry.get(obj.id);
+    if (proxy?.userData.instanceColor && !path.some(id => programs.has(id))) {
+      if (path.every(id => objectRegistry.get(id)?.visible !== false)) {
+        const hull = buildHull(proxy, hullCache);
+        if (hull) staticHulls.push({ id: obj.id, hull });
+      }
+    } else dynamicPaths.set(obj.id, ancestors);
+  }
+  // 启动积木马上可以查询初始接触，但开场不算新碰撞。
+  checkTouches(true);
 }
 
 function stopTouchLoop() {
   if (touchLoop) cancelAnimationFrame(touchLoop);
   touchLoop = 0;
   touchOwners.clear();
+  partPaths.clear();
+  watchedParts.clear();
+  staticHulls.length = 0;
+  dynamicPaths.clear();
   contacts.clear();
   hullCache = new WeakMap();
 }
@@ -127,7 +161,7 @@ function compileAll(): Map<string, Program> {
       if (p.handlers.length) programs.set(o.id, p);
       warnings.push(...p.warnings);
     } catch (e) {
-      toast(`“${o.name}”的程序有问题：${e instanceof Error ? e.message : e}`, 'error');
+      toast(tr('“{0}”的程序有问题：{1}', o.name, e instanceof Error ? e.message : e), 'error');
     }
   }
   if (warnings.length) toast(warnings[0], 'info');
@@ -137,15 +171,16 @@ function compileAll(): Map<string, Program> {
 /** 点击“运行”：进入试玩模式并触发“当点击运行” */
 export function runProject() {
   flushPendingWorkspace();
+  if (runtime.active) resetProject();
   const programs = compileAll();
   runtime.start(getState().project.objects, programs);
   store.set((s) => ({ runState: 'running', mode: 'play', selectedIds: [], runtimeVersion: s.runtimeVersion + 1 }));
   startTouchLoop(programs);
   const n = runtime.fire('run');
   if (programs.size === 0) {
-    toast('还没有程序哦～去“编程”模式拼积木吧', 'info');
+    toast(tr('还没有程序哦～去“编程”模式拼积木吧'), 'info');
   } else if (n === 0) {
-    toast(runtime.hasAnyHandler('key') ? '按键盘或点一点你的角色试试看！' : '点一点你的角色试试看！', 'info');
+    toast(runtime.hasAnyHandler('key') ? tr('按键盘或点一点你的角色试试看！') : tr('点一点你的角色试试看！'), 'info');
   }
 }
 
@@ -160,7 +195,17 @@ export function stopProject() {
 /** 重置：恢复到运行前 */
 export function resetProject() {
   stopTouchLoop();
-  runtime.reset();
+  // 重跑可能发生在下一次渲染之前，不能让初始碰撞读到上一轮的姿态或隐藏状态。
+  if (runtime.overrides.size) {
+    for (const obj of getState().project.objects) {
+      if (!runtime.overrides.has(obj.id)) continue;
+      const group = objectRegistry.get(obj.id);
+      if (!group) continue;
+      applyTransform(group, obj);
+      group.visible = obj.visible;
+    }
+  }
+  runtime.reset({ releaseScene: true });
   store.set({ runState: 'idle' });
 }
 

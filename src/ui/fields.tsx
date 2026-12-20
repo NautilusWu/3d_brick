@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { tr } from '../i18n/language';
+import { useRef, useState, type ReactNode } from 'react';
 import { useHoldRepeat } from './holdRepeat';
 import { PALETTE } from '../scene/factory';
 
@@ -22,40 +23,36 @@ interface NumberFieldProps {
 
 /** 数字输入：可以直接输入精确数值，也可以点 − / +（按住不放会连续变化并逐渐加速） */
 export function NumberField({ label, value, onChange, step = 0.1, min = -1000, max = 1000, title, className, ariaLabel }: NumberFieldProps) {
-  const [text, setText] = useState(String(round(value)));
-  const [focused, setFocused] = useState(false);
+  // 只在键入时保留临时文本。失焦仅结束输入，绝不把显示用的舍入值写回模型。
+  const [text, setText] = useState<string | null>(null);
   // 长按时连续调整：用“最新值”而不是渲染时的旧值，避免数值跳变
   const latest = useRef(value);
   latest.current = value;
-  useEffect(() => {
-    if (!focused) setText(String(round(value)));
-  }, [value, focused]);
   const commit = (v: number) => {
     if (!Number.isFinite(v)) return;
     const next = round(Math.max(min, Math.min(max, v)));
+    if (next === latest.current) return;
     latest.current = next;
     onChange(next);
   };
-  const dec = useHoldRepeat(() => commit(latest.current - step));
-  const inc = useHoldRepeat(() => commit(latest.current + step));
+  const adjust = (delta: number) => {
+    setText(null);
+    commit(latest.current + delta);
+  };
+  const dec = useHoldRepeat(() => adjust(-step));
+  const inc = useHoldRepeat(() => adjust(step));
   return (
     <label className={'num-field ' + (className ?? '')} title={title}>
       {label !== undefined && <span className="num-label">{label}</span>}
-      <button type="button" className="num-btn" {...dec} tabIndex={-1} aria-label="减少">
+      <button type="button" className="num-btn" {...dec} tabIndex={-1} aria-label={tr('减少')}>
         −
       </button>
       <input
         type="text"
         inputMode="decimal"
-        value={text}
+        value={text ?? String(round(value))}
         aria-label={ariaLabel}
-        onFocus={() => setFocused(true)}
-        onBlur={() => {
-          setFocused(false);
-          const v = Number(text);
-          if (text.trim() !== '' && Number.isFinite(v)) commit(v);
-          else setText(String(round(value)));
-        }}
+        onBlur={() => setText(null)}
         onChange={(e) => {
           setText(e.target.value);
           const v = Number(e.target.value);
@@ -64,20 +61,20 @@ export function NumberField({ label, value, onChange, step = 0.1, min = -1000, m
         onKeyDown={(e) => {
           if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
           if (e.key === 'Escape') {
-            setText(String(round(value)));
+            setText(null);
             (e.target as HTMLInputElement).blur();
           }
           if (e.key === 'ArrowUp') {
             e.preventDefault();
-            commit(latest.current + step);
+            adjust(step);
           }
           if (e.key === 'ArrowDown') {
             e.preventDefault();
-            commit(latest.current - step);
+            adjust(-step);
           }
         }}
       />
-      <button type="button" className="num-btn" {...inc} tabIndex={-1} aria-label="增加">
+      <button type="button" className="num-btn" {...inc} tabIndex={-1} aria-label={tr('增加')}>
         +
       </button>
     </label>
@@ -111,7 +108,7 @@ export function AxisVecField({
     <div className="axis-vec" role="group" aria-label={label}>
       {AXES.map((a, i) => (
         <div key={a} className={'axis-row axis-row-' + a.toLowerCase()}>
-          <span className={'axis-badge axis-' + a.toLowerCase()} title={`${a} 轴`}>
+          <span className={'axis-badge axis-' + a.toLowerCase()} title={tr('{0} 轴', a)}>
             {a}
           </span>
           <NumberField
@@ -197,7 +194,7 @@ export function ColorField({ value, onChange }: { value: string; onChange: (c: s
             aria-label={c}
           />
         ))}
-        <label className="swatch custom" title="自己调颜色">
+        <label className="swatch custom" title={tr('自己调颜色')}>
           <input type="color" value={value} onChange={(e) => onChange(e.target.value)} />
           🎨
         </label>

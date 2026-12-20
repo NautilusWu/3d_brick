@@ -1,3 +1,5 @@
+import { tr } from './i18n/language';
+import { useLanguage } from './i18n/useLanguage';
 import { lazy, Suspense, useEffect } from 'react';
 import { TopBar, doRedo, doUndo, saveNow } from './components/TopBar';
 import { Viewport } from './components/Viewport';
@@ -14,24 +16,25 @@ import { SaveTemplateDialog, TemplateLibrary } from './components/TemplateLibrar
 import { flushPendingWorkspace } from './blocks/pendingWorkspace';
 
 // 建造和试玩只需积木编译器，第一次进入编程时再加载 Blockly 编辑器。
+const ShapeDesigner = lazy(() => import('./components/ShapeDesigner'));
 const CodeSidePanel = lazy(() => import('./components/CodeEditor').then((m) => ({ default: m.CodeSidePanel })));
 const CodeWorkspace = lazy(() => import('./components/CodeEditor').then((m) => ({ default: m.CodeWorkspace })));
 
 export async function initializeProject() {
   const saved = await loadAutosave().catch(() => {
-    toast('无法恢复浏览器草稿，可在「打开」中选择作品文件。', 'error');
+    toast(tr('无法恢复浏览器草稿，可在「打开」中选择作品文件。'), 'error');
     return null;
   });
-  loadProject(saved?.project ?? monsterExample(), { folderFile: saved?.folderFile });
-  if (saved?.edited) store.set({ savedProject: null });
+  loadProject(saved?.project ?? monsterExample(), saved ?? {});
   // 自动保存（停止操作 0.8 秒后写入浏览器）
   let timer: ReturnType<typeof setTimeout> | undefined;
   const currentDraft = (): ProjectDraft => {
-    const { project, savedProject, folderFile } = store.get();
-    return { project, edited: project !== savedProject, folderFile };
+    const { project, savedProject, folderFile, browserSave, browserSnapshot } = store.get();
+    return { project, edited: project !== savedProject, folderFile, browserSave, inLibrary: project === browserSnapshot };
   };
   const sameDraft = (a: ProjectDraft, b: ProjectDraft) =>
-    a.project === b.project && a.folderFile === b.folderFile && a.edited === b.edited;
+    a.project === b.project && a.folderFile === b.folderFile && a.browserSave === b.browserSave &&
+    a.edited === b.edited && a.inLibrary === b.inLibrary;
   let last = currentDraft();
   let savedDraft = last;
   let saving: ProjectDraft | undefined;
@@ -42,9 +45,9 @@ export async function initializeProject() {
     const state = currentDraft();
     if (saving ? sameDraft(state, saving) : sameDraft(state, savedDraft)) return;
     saving = state;
-    const ok = await autosave(state.project, state.edited, state.folderFile);
+    const ok = await autosave(state);
     if (saving === state) saving = undefined;
-    if (!ok && !warned) toast('草稿自动保存失败，请用「导出文件」保留修改。', 'error');
+    if (!ok && !warned) toast(tr('草稿自动保存失败，请用「导出文件」保留修改。'), 'error');
     warned = !ok;
   }
   store.subscribe(() => {
@@ -85,6 +88,10 @@ export function isTyping(e: KeyboardEvent) {
 function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (getState().shapeDialog || getState().showTemplates || getState().showSaveTemplate) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault();
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       const s = getState();
       if (mod && e.key.toLowerCase() === 's') {
@@ -137,7 +144,13 @@ function useShortcuts() {
 
 export default function App() {
   const mode = useStore((s) => s.mode);
+  const shapeDialog = useStore(s => s.shapeDialog);
   useShortcuts();
+  const language = useLanguage();
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.title = tr('形状魔法工坊 ShapeCraft 3D');
+  }, [language]);
 
   return (
     <div className={'app mode-' + mode}>
@@ -147,7 +160,7 @@ export default function App() {
           {mode === 'build' && <BuildPanel />}
           {mode === 'paint' && <PaintSidePanel />}
           {mode === 'code' && (
-            <ErrorBoundary name="角色列表">
+            <ErrorBoundary name={tr('角色列表')}>
               <Suspense fallback={null}><CodeSidePanel /></Suspense>
             </ErrorBoundary>
           )}
@@ -155,19 +168,19 @@ export default function App() {
         </aside>
         <section className="center">
           {mode === 'paint' && (
-            <ErrorBoundary name="绘画">
+            <ErrorBoundary name={tr('绘画')}>
               <PaintWorkspace />
             </ErrorBoundary>
           )}
           {mode === 'code' && (
-            <ErrorBoundary name="编程">
-              <Suspense fallback={<div className="empty-tip" role="status">正在加载积木…</div>}>
+            <ErrorBoundary name={tr('编程')}>
+              <Suspense fallback={<div className="empty-tip" role="status">{tr('正在加载积木…')}</div>}>
                 <CodeWorkspace />
               </Suspense>
             </ErrorBoundary>
           )}
           <div className="viewport-wrap">
-            <ErrorBoundary name="3D 场景">
+            <ErrorBoundary name={tr('3D 场景')}>
               <Viewport />
             </ErrorBoundary>
             <GuideCard />
@@ -183,6 +196,9 @@ export default function App() {
       <OpenDialog />
       <TemplateLibrary />
       <SaveTemplateDialog />
+      {shapeDialog && <ErrorBoundary name={tr('形状设计')}>
+        <Suspense fallback={null}><ShapeDesigner key={shapeDialog} /></Suspense>
+      </ErrorBoundary>}
       <ToastView />
     </div>
   );

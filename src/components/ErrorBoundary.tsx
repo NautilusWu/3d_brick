@@ -1,3 +1,4 @@
+import { tr } from '../i18n/language';
 import { Component, type ReactNode } from 'react';
 
 interface Props {
@@ -23,10 +24,10 @@ export class ErrorBoundary extends Component<Props, { error: Error | null }> {
         <div className="error-box">
           <div className="big-emoji">🛠️</div>
           <p>
-            “{this.props.name}”区域出了点小问题：{this.state.error.message}
+            {tr('“{0}”区域出了点小问题：{1}', this.props.name, this.state.error.message)}
           </p>
           <button type="button" className="primary-btn" onClick={() => this.setState({ error: null })}>
-            再试一次
+            {tr('再试一次')}
           </button>
         </div>
       );

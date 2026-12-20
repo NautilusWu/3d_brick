@@ -1,3 +1,4 @@
+import { dimensions } from '../geometry/profiles';
 import type { Matrix4 } from 'three';
 import type { GeometryParams, SceneObject } from '../types/scene';
 import { sampleCurve } from '../geometry/curves';
@@ -22,6 +23,21 @@ function partRadius(p: GeometryParams, matrix: Matrix4): number {
     return Math.sqrt((a + b + Math.hypot(a - b, 2 * c)) / 2);
   };
   switch (p.kind) {
+    case 'mesh': {
+      let max = 0;
+      const v = p.vertices;
+      for (let i = 0; i < v.length; i += 3) {
+        const x = m[0] * v[i] + m[4] * v[i + 1] + m[8] * v[i + 2];
+        const z = m[2] * v[i] + m[6] * v[i + 1] + m[10] * v[i + 2];
+        max = Math.max(max, Math.hypot(x, z));
+      }
+      return max;
+    }
+    case 'solid':
+    case 'extrude': {
+      const [width,height,depth] = dimensions(p);
+      return partRadius({kind: 'box', width,height,depth}, matrix);
+    }
     case 'box': {
       // 对角顶点的距离相同，只看四个顶点。
       let max = 0;

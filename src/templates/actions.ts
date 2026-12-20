@@ -1,3 +1,5 @@
+import { tr } from '../i18n/language';
+import { flushPendingWorkspace } from '../blocks/pendingWorkspace';
 import type { SceneObject } from '../types/scene';
 import { commit, placementFor, getState, store, toast, topLevelSelection } from '../scene/store';
 import { descendantIds, MAX_OBJECTS } from '../scene/factory';
@@ -19,16 +21,16 @@ import {
 function tooMany(extra: number): boolean {
   const n = getState().project.objects.length;
   if (n + extra > MAX_OBJECTS) {
-    toast(`物体太多啦：这个模板有 ${extra} 个零件，场景最多 ${MAX_OBJECTS} 个（现在有 ${n} 个）`, 'error');
+    toast(tr('物体太多啦：这个模板有 {0} 个零件，场景最多 {1} 个（现在有 {2} 个）', extra, MAX_OBJECTS, n), 'error');
     return true;
   }
   return false;
 }
 
 /** 把模板放进场景（自动找一块空地），返回新的根物体 id */
-export function insertTemplate(t: Template): string | null {
+export function insertTemplate(t: Pick<Template, 'objects' | 'name'>): string | null {
   if (getState().runState !== 'idle') {
-    toast('程序运行中，先点“重置”再添加哦', 'info');
+    toast(tr('程序运行中，先点“重置”再添加哦'), 'info');
     return null;
   }
   if (tooMany(t.objects.length)) return null;
@@ -38,7 +40,7 @@ export function insertTemplate(t: Template): string | null {
   const rootId = objects.find((o) => !o.parentId)!.id;
   commit((p) => ({ ...p, objects: [...p.objects, ...objects] }));
   store.set({ selectedIds: [rootId], mode: 'build' });
-  toast(`放进了“${t.name}”（${objects.length} 个零件）。第一次点选中整体，再点进入零件`, 'success');
+  toast(tr('放进了“{0}”（{1} 个零件）。第一次点选中整体，再点进入零件', t.name, objects.length), 'success');
   return rootId;
 }
 
@@ -48,7 +50,7 @@ export function insertTemplate(t: Template): string | null {
 export function replaceSelectedWith(t: Template): string | null {
   const s = getState();
   if (s.selectedIds.length !== 1) {
-    toast('先选中一个要被替换的零件', 'info');
+    toast(tr('先选中一个要被替换的零件'), 'info');
     return null;
   }
   const target = s.project.objects.find((o) => o.id === s.selectedIds[0]);
@@ -67,25 +69,26 @@ export function replaceSelectedWith(t: Template): string | null {
     return { ...p, objects: [...kept.slice(0, at), ...fresh, ...kept.slice(at)] };
   });
   store.set({ selectedIds: [root.id] });
-  toast(`把“${target.name}”换成了“${t.name}”`, 'success');
+  toast(tr('把“{0}”换成了“{1}”', target.name, t.name), 'success');
   return root.id;
 }
 
 /** 把选中的物体保存为“我的模板” */
-export function saveSelectionAsTemplate(name: string, emoji = '⭐'): Template | null {
+export function saveSelectionAsTemplate(name: string, emoji = '⭐', signals: string[] = []): Template | null {
+  flushPendingWorkspace();
   const s = getState();
   if (!s.selectedIds.length) {
-    toast('先选中要保存的物体（可以按住 Shift 多选）', 'info');
+    toast(tr('先选中要保存的物体（可以按住 Shift 多选）'), 'info');
     return null;
   }
   try {
-    const t = templateFromSelection(s.project.objects, s.selectedIds, name.trim() || '我的模板', emoji);
+    const t = templateFromSelection(s.project.objects, [...s.selectedIds, ...signals], name.trim() || tr('我的模板'), emoji);
     const err = saveTemplate(t);
     if (err) {
       toast(err, 'error');
       return null;
     }
-    toast(`保存成模板“${t.name}”啦！在“📚 模板库 → 我的模板”里可以找到`, 'success');
+    toast(tr('保存成模板“{0}”啦！在“📚 模板库 → 我的模板”里可以找到', t.name), 'success');
     return t;
   } catch (e) {
     toast(e instanceof Error ? e.message : String(e), 'error');
@@ -99,8 +102,8 @@ export function editMyTemplate(id: string) {
     const t = loadTemplate(id);
     const rootId = insertTemplate(t);
     if (rootId) {
-      store.set({ editingTemplate: { templateId: id, rootId }, showTemplates: false });
-      toast(`正在编辑模板“${t.name}”：改好后在右边点“💾 更新模板”`, 'info');
+      store.set({ editingAsset: null, editingTemplate: { templateId: id, rootId }, showTemplates: false });
+      toast(tr('正在编辑模板“{0}”：改好后在右边点“💾 更新模板”', t.name), 'info');
     }
   } catch (e) {
     toast(e instanceof Error ? e.message : String(e), 'error');
@@ -109,12 +112,13 @@ export function editMyTemplate(id: string) {
 
 /** 把正在编辑的模板用场景里的新样子覆盖保存 */
 export function updateEditingTemplate(): boolean {
+  flushPendingWorkspace();
   const s = getState();
   const edit = s.editingTemplate;
   if (!edit) return false;
   const root = s.project.objects.find((o) => o.id === edit.rootId);
   if (!root) {
-    toast('场景里找不到正在编辑的模板了（可能被删除了）', 'error');
+    toast(tr('场景里找不到正在编辑的模板了（可能被删除了）'), 'error');
     store.set({ editingTemplate: null });
     return false;
   }
@@ -126,7 +130,7 @@ export function updateEditingTemplate(): boolean {
       toast(err, 'error');
       return false;
     }
-    toast(`模板“${old.name}”更新好了`, 'success');
+    toast(tr('模板“{0}”更新好了', old.name), 'success');
     return true;
   } catch (e) {
     toast(e instanceof Error ? e.message : String(e), 'error');

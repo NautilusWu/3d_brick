@@ -1,3 +1,4 @@
+import { tr } from '../i18n/language';
 import type { CurveParams, Vec3 } from '../types/scene';
 import { collectVariables, compileMath, evalConstant, MathError, parseMath } from './mathParser';
 
@@ -154,9 +155,9 @@ export function sampleCurve(p: CurveParams): CurveSampleResult {
     const t0 = evalConstant(p.tMin, NaN);
     const t1 = evalConstant(p.tMax, NaN);
     if (!Number.isFinite(t0) || !Number.isFinite(t1)) {
-      return { points: [], error: 't 的范围写得不对' };
+      return { points: [], error: tr('t 的范围写得不对') };
     }
-    if (t0 === t1) return { points: [], error: 't 的起点和终点不能一样' };
+    if (t0 === t1) return { points: [], error: tr('t 的起点和终点不能一样') };
     const n = Math.round(Math.min(MAX_CURVE_SAMPLES, Math.max(MIN_CURVE_SAMPLES, p.samples || 100)));
     const scope: Record<string, number> = { ...p.variables, t: 0 };
     const points: Vec3[] = [];
@@ -173,7 +174,7 @@ export function sampleCurve(p: CurveParams): CurveSampleResult {
       const clamp = (v: number) => Math.max(-LIMIT, Math.min(LIMIT, v));
       points.push([clamp(x), clamp(z), clamp(-y)]);
     }
-    if (points.length < 2) return { points, error: '曲线上的点太少，检查一下公式？' };
+    if (points.length < 2) return { points, error: tr('曲线上的点太少，检查一下公式？') };
     return { points, error: null };
   } catch (e) {
     return { points: [], error: e instanceof MathError || e instanceof Error ? e.message : String(e) };

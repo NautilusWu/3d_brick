@@ -1,3 +1,6 @@
+import { tr } from '../i18n/language';
+import { AssetButtons } from './AssetLibrary';
+import { SOLIDS } from '../geometry/profiles';
 import type { GeometryParams, PolylineParams, SceneObject, Vec3 } from '../types/scene';
 import { isPaintable } from '../types/scene';
 import { getState, groupSelected, MOVE_STEPS, ROTATE_STEPS, SCALE_STEPS, setPrefs, store, updateObject, updateParams, useStore } from '../scene/store';
@@ -16,6 +19,7 @@ import { WORLD_LIMIT } from '../scene/world';
 import { updateEditingTemplate } from '../templates/actions';
 import { descendantIds, KIND_EMOJI, KIND_LABELS } from '../scene/factory';
 import { AxisVecField, ChipGroup, ColorField, NumberField, Section, SliderField, Toggle } from '../ui/fields';
+import { ObjectList } from '../ui/ObjectList';
 import { CurveEditor } from './CurveEditor';
 
 function Vec3Field({
@@ -67,13 +71,13 @@ function SegmentsField({ obj }: { obj: SceneObject }) {
   return (
     <div className="segments-field">
       <ChipGroup
-        label="边数"
+        label={tr('边数')}
         options={SEGMENT_OPTIONS}
         value={value as (typeof SEGMENT_OPTIONS)[number]}
-        format={(v) => (v === 48 ? '平滑' : String(v))}
+        format={(v) => (v === 48 ? tr('平滑') : String(v))}
         onChange={(v) => updateParams(obj.id, { segments: v === 48 ? undefined : v } as Partial<GeometryParams>)}
       />
-      <div className="hint">边数少 = 低多边形（Low Poly）风格{obj.kind === 'cone' ? '；圆锥选 4 就是金字塔' : ''}</div>
+      <div className="hint">{tr('边数少 = 低多边形（Low Poly）风格')}{obj.kind === 'cone' ? tr('；圆锥选 4 就是金字塔') : ''}</div>
     </div>
   );
 }
@@ -81,55 +85,80 @@ function SegmentsField({ obj }: { obj: SceneObject }) {
 function GeometryFields({ obj }: { obj: SceneObject }) {
   const p = obj.params;
   const set = (patch: Partial<GeometryParams>, key: string) => updateParams(obj.id, patch, { coalesce: `${key}-${obj.id}` });
-  const size = (label: string, key: string, value: number, step = 0.1, min = 0.05, max = 50) => (
+  const size = (label: string, key: string, value: number, step = 0.1, min = 0.05, max = Math.max(WORLD_LIMIT * 2, value)) => (
     <NumberField key={key} label={label} value={value} step={step} min={min} max={max} onChange={(v) => set({ [key]: v } as Partial<GeometryParams>, key)} />
   );
   switch (p.kind) {
+    case 'mesh':
+      return <Section title={tr('曲面网格')}>
+        <div className="hint">{p.vertices.length/3} {tr('个顶点 ·')} {p.triangles.length/3} {tr('个三角面')}</div>
+        {size(tr('平滑角度'),'crease',p.crease,1,0,180)}
+      </Section>;
+    case 'solid': {
+      const [title, , , , label, , min, max] = SOLIDS[p.type];
+      return <Section title={tr(title)}>
+        <div className="field-col">
+          {size(tr('宽'), 'width', p.width)}
+          {size(tr('高'), 'height', p.height)}
+          {size(tr('厚'), 'depth', p.depth)}
+          {label && <NumberField label={tr(label)} ariaLabel={tr(label)} value={p.detail} step={1} min={min} max={max}
+            onChange={v => set({detail:Math.round(v)},'detail')} />}
+        </div>
+      </Section>;
+    }
+    case 'extrude':
+      return <Section title={tr('轮廓 · {0} 个点', p.points.length)}>
+        <div className="field-col">
+          {size(tr('拉伸厚度'),'depth',p.depth)}
+          {size(tr('圆角 %'),'round',p.round,1,0,49)}
+          <button className="primary-btn" onClick={() => store.set({ shapeDialog: 'edit' })}>{tr('✎ 编辑轮廓')}</button>
+        </div>
+      </Section>;
     case 'box':
       return (
-        <Section title="📏 尺寸">
+        <Section title={tr('📏 尺寸')}>
           <div className="field-col">
-            {size('宽', 'width', p.width)}
-            {size('高', 'height', p.height)}
-            {size('厚', 'depth', p.depth)}
+            {size(tr('宽'), 'width', p.width)}
+            {size(tr('高'), 'height', p.height)}
+            {size(tr('厚'), 'depth', p.depth)}
           </div>
         </Section>
       );
     case 'sphere':
       return (
-        <Section title="📏 尺寸">
-          {size('半径', 'radius', p.radius, 0.05)}
+        <Section title={tr('📏 尺寸')}>
+          {size(tr('半径'), 'radius', p.radius, 0.05)}
           <SegmentsField obj={obj} />
         </Section>
       );
     case 'cylinder':
       return (
-        <Section title="📏 尺寸">
+        <Section title={tr('📏 尺寸')}>
           <div className="field-col">
-            {size('顶部半径', 'radiusTop', p.radiusTop, 0.05, 0)}
-            {size('底部半径', 'radiusBottom', p.radiusBottom, 0.05, 0)}
-            {size('高', 'height', p.height)}
+            {size(tr('顶部半径'), 'radiusTop', p.radiusTop, 0.05, 0)}
+            {size(tr('底部半径'), 'radiusBottom', p.radiusBottom, 0.05, 0)}
+            {size(tr('高'), 'height', p.height)}
           </div>
           <SegmentsField obj={obj} />
         </Section>
       );
     case 'cone':
       return (
-        <Section title="📏 尺寸">
+        <Section title={tr('📏 尺寸')}>
           <div className="field-col">
-            {size('底面半径', 'radius', p.radius, 0.05)}
-            {size('高', 'height', p.height)}
+            {size(tr('底面半径'), 'radius', p.radius, 0.05)}
+            {size(tr('高'), 'height', p.height)}
           </div>
           <SegmentsField obj={obj} />
         </Section>
       );
     case 'line':
       return (
-        <Section title="📍 两个端点">
-          <Vec3Field label="起点 A" value={p.start} step={0.25} onChange={(v) => set({ start: v }, 'start')} />
-          <Vec3Field label="终点 B" value={p.end} step={0.25} onChange={(v) => set({ end: v }, 'end')} />
-          {size('粗细', 'thickness', p.thickness, 0.01, 0.01, 1)}
-          <div className="hint">长度：{Math.hypot(p.end[0] - p.start[0], p.end[1] - p.start[1], p.end[2] - p.start[2]).toFixed(2)}</div>
+        <Section title={tr('📍 两个端点')}>
+          <Vec3Field label={tr('起点 A')} value={p.start} step={0.25} onChange={(v) => set({ start: v }, 'start')} />
+          <Vec3Field label={tr('终点 B')} value={p.end} step={0.25} onChange={(v) => set({ end: v }, 'end')} />
+          {size(tr('粗细'), 'thickness', p.thickness, 0.01, 0.01, 1)}
+          <div className="hint">{tr('长度：')}{Math.hypot(p.end[0] - p.start[0], p.end[1] - p.start[1], p.end[2] - p.start[2]).toFixed(2)}</div>
         </Section>
       );
     case 'polyline': {
@@ -148,7 +177,7 @@ function GeometryFields({ obj }: { obj: SceneObject }) {
       const limits = p.speedLimits ?? [];
       return (
         <Section
-          title={`📍 折线的点（${p.points.length}）`}
+          title={tr('📍 折线的点（{0}）', p.points.length)}
           extra={
             <button
               type="button"
@@ -159,14 +188,14 @@ function GeometryFields({ obj }: { obj: SceneObject }) {
                 editPoints([...p.points, [last[0] + 1, last[1], last[2]]], p.closed);
               }}
             >
-              ＋ 加一个点
+              {tr('＋ 加一个点')}
             </button>
           }
         >
           {p.points.map((pt, i) => (
             <div key={i} className="point-row">
               <Vec3Field
-                label={`点 ${i + 1}`}
+                label={tr('点 {0}', i + 1)}
                 value={pt}
                 onChange={(v) => {
                   const pts = [...p.points];
@@ -179,33 +208,33 @@ function GeometryFields({ obj }: { obj: SceneObject }) {
                 className="mini-btn danger"
                 disabled={p.points.length <= 2}
                 onClick={() => editPoints(p.points.filter((_, j) => j !== i), p.closed, i)}
-                title="删除这个点"
+                title={tr('删除这个点')}
               >
                 ✕
               </button>
             </div>
           ))}
           {road
-            ? <NumberField label="路宽" value={road.width} min={0.1} max={50} onChange={(width) => set({ road: { ...road, width } }, 'road-width')} />
-            : size('粗细', 'thickness', p.thickness, 0.01, 0.01, 1)}
-          <Toggle checked={p.closed} onChange={(v) => editPoints(p.points, v)} label="首尾相连" />
+            ? <NumberField label={tr('路宽')} value={road.width} min={0.1} max={50} onChange={(width) => set({ road: { ...road, width } }, 'road-width')} />
+            : size(tr('粗细'), 'thickness', p.thickness, 0.01, 0.01, 1)}
+          <Toggle checked={p.closed} onChange={(v) => editPoints(p.points, v)} label={tr('首尾相连')} />
           {road && (
-            <Section title="分段限速">
+            <Section title={tr('分段限速')}>
               {limits.map((zone, i) => {
                 const change = (key: keyof typeof zone, value: number) => {
                   set({ speedLimits: limits.map((item, j) => j === i ? { ...item, [key]: value } : item) }, `limit-${i}-${key}`);
                 };
                 return (
                   <div key={i} className="field-col">
-                    <NumberField label="起点 %" value={zone.from} min={0} max={zone.to - 0.01} onChange={(v) => change('from', v)} />
-                    <NumberField label="终点 %" value={zone.to} min={zone.from + 0.01} max={100} onChange={(v) => change('to', v)} />
-                    <NumberField label="格 / 秒" value={zone.speed} min={0.5} max={65} onChange={(v) => change('speed', v)} />
-                    <button type="button" className="mini-btn danger" onClick={() => updateParams(obj.id, { speedLimits: limits.filter((_, j) => j !== i) })}>删除限速</button>
+                    <NumberField label={tr('起点 %')} value={zone.from} min={0} max={zone.to - 0.01} onChange={(v) => change('from', v)} />
+                    <NumberField label={tr('终点 %')} value={zone.to} min={zone.from + 0.01} max={100} onChange={(v) => change('to', v)} />
+                    <NumberField label={tr('格 / 秒')} value={zone.speed} min={0.5} max={65} onChange={(v) => change('speed', v)} />
+                    <button type="button" className="mini-btn danger" onClick={() => updateParams(obj.id, { speedLimits: limits.filter((_, j) => j !== i) })}>{tr('删除限速')}</button>
                   </div>
                 );
               })}
               <button type="button" className="mini-btn" disabled={limits.length >= 12}
-                onClick={() => updateParams(obj.id, { speedLimits: [...limits, { from: 0, to: 100, speed: 12 }] })}>＋ 添加限速</button>
+                onClick={() => updateParams(obj.id, { speedLimits: [...limits, { from: 0, to: 100, speed: 12 }] })}>{tr('＋ 添加限速')}</button>
             </Section>
           )}
         </Section>
@@ -227,17 +256,17 @@ function TemplateButtons({ obj }: { obj: SceneObject }) {
     <div className="tpl-buttons">
       {editingThis && (
         <div className="editing-banner">
-          ✏️ 正在编辑模板
+          {tr('✏️ 正在编辑模板')}
           <button type="button" className="mini-btn primary" onClick={updateEditingTemplate}>
-            💾 更新模板
+            {tr('💾 更新模板')}
           </button>
-          <button type="button" className="mini-btn" onClick={() => store.set({ editingTemplate: null })} title="不再和模板关联">
-            完成
+          <button type="button" className="mini-btn" onClick={() => store.set({ editingTemplate: null })} title={tr('不再和模板关联')}>
+            {tr('完成')}
           </button>
         </div>
       )}
       <button type="button" className="act-btn wide" onClick={() => store.set({ showSaveTemplate: true })}>
-        ⭐ 保存为模板
+        {tr('⭐ 保存为模板')}
       </button>
     </div>
   );
@@ -274,13 +303,13 @@ function TransformEditor({ obj, objects }: { obj: SceneObject; objects: SceneObj
 
   return (
     <Section
-      title="📍 位置 · 旋转 · 缩放"
+      title={tr('📍 位置 · 旋转 · 缩放')}
       extra={
-        <div className="space-toggle" role="radiogroup" aria-label="坐标系">
+        <div className="space-toggle" role="radiogroup" aria-label={tr('坐标系')}>
           {(
             [
-              ['world', '🌍 世界'],
-              ['local', '📦 局部'],
+              ['world', tr('🌍 世界')],
+              ['local', tr('📦 局部')],
             ] as const
           ).map(([v, label]) => (
             <button
@@ -290,7 +319,7 @@ function TransformEditor({ obj, objects }: { obj: SceneObject; objects: SceneObj
               aria-checked={space === v}
               className={space === v ? 'active' : ''}
               onClick={() => setPrefs({ coordSpace: v })}
-              title={v === 'world' ? '以场景原点 (0,0,0) 为参考' : '以父级（所在的组合）为参考'}
+              title={v === 'world' ? tr('以场景原点 (0,0,0) 为参考') : tr('以父级（所在的组合）为参考')}
             >
               {label}
             </button>
@@ -300,22 +329,22 @@ function TransformEditor({ obj, objects }: { obj: SceneObject; objects: SceneObj
     >
       <div className={'space-note ' + space}>
         {space === 'world'
-          ? '世界坐标：以场景原点 (0, 0, 0) 为参考'
+          ? tr('世界坐标：以场景原点 (0, 0, 0) 为参考')
           : parent
-            ? `局部坐标：以所在组合“${parent.name}”为参考`
-            : '局部坐标：它不在组合里，局部坐标 = 世界坐标'}
+            ? tr('局部坐标：以所在组合“{0}”为参考', parent.name)
+            : tr('局部坐标：它不在组合里，局部坐标 = 世界坐标')}
       </div>
 
       <div className="tf-block">
         <div className="tf-head">
-          <b>位置</b>
+          <b>{tr('位置')}</b>
           <span className="tf-en">Position</span>
-          <ChipGroup options={MOVE_STEPS} value={prefs.moveStep as (typeof MOVE_STEPS)[number]} onChange={(v) => setPrefs({ moveStep: v })} label="步长" />
+          <ChipGroup options={MOVE_STEPS} value={prefs.moveStep as (typeof MOVE_STEPS)[number]} onChange={(v) => setPrefs({ moveStep: v })} label={tr('步长')} />
         </div>
-        <AxisVecField label="位置" value={t.position} step={prefs.moveStep} min={-WORLD_LIMIT} max={WORLD_LIMIT} onChange={setAxis('position')} />
+        <AxisVecField label={tr('位置')} value={t.position} step={prefs.moveStep} min={-WORLD_LIMIT} max={WORLD_LIMIT} onChange={setAxis('position')} />
         {worldPos && (
-          <div className="world-readout" title="物体在场景中的实际位置">
-            🌍 世界位置：<span className="axis-x">{fmt(worldPos[0])}</span>, <span className="axis-y">{fmt(worldPos[1])}</span>,{' '}
+          <div className="world-readout" title={tr('物体在场景中的实际位置')}>
+            {tr('🌍 世界位置：')}<span className="axis-x">{fmt(worldPos[0])}</span>, <span className="axis-y">{fmt(worldPos[1])}</span>,{' '}
             <span className="axis-z">{fmt(worldPos[2])}</span>
           </div>
         )}
@@ -323,45 +352,45 @@ function TransformEditor({ obj, objects }: { obj: SceneObject; objects: SceneObj
 
       <div className="tf-block">
         <div className="tf-head">
-          <b>旋转</b>
+          <b>{tr('旋转')}</b>
           <span className="tf-en">Rotation</span>
           <ChipGroup
             options={ROTATE_STEPS}
             value={prefs.rotateStep as (typeof ROTATE_STEPS)[number]}
             onChange={(v) => setPrefs({ rotateStep: v })}
-            label="步长"
+            label={tr('步长')}
             format={(v) => `${v}°`}
           />
         </div>
-        <AxisVecField label="旋转" value={t.rotation} step={prefs.rotateStep} min={-3600} max={3600} unit="°" onChange={setAxis('rotation')} />
+        <AxisVecField label={tr('旋转')} value={t.rotation} step={prefs.rotateStep} min={-3600} max={3600} unit="°" onChange={setAxis('rotation')} />
       </div>
 
       <div className="tf-block">
         <div className="tf-head">
-          <b>缩放</b>
+          <b>{tr('缩放')}</b>
           <span className="tf-en">Scale</span>
-          <ChipGroup options={SCALE_STEPS} value={prefs.scaleStep as (typeof SCALE_STEPS)[number]} onChange={(v) => setPrefs({ scaleStep: v })} label="步长" />
+          <ChipGroup options={SCALE_STEPS} value={prefs.scaleStep as (typeof SCALE_STEPS)[number]} onChange={(v) => setPrefs({ scaleStep: v })} label={tr('步长')} />
         </div>
-        <AxisVecField label="缩放" value={t.scale} step={prefs.scaleStep} min={0.01} max={50} unit="×" onChange={setAxis('scale')} />
-        <Toggle checked={prefs.lockScale} onChange={(v) => setPrefs({ lockScale: v })} label="🔗 等比缩放（三个方向一起变）" />
+        <AxisVecField label={tr('缩放')} value={t.scale} step={prefs.scaleStep} min={0.01} max={50} unit="×" onChange={setAxis('scale')} />
+        <Toggle checked={prefs.lockScale} onChange={(v) => setPrefs({ lockScale: v })} label={tr('🔗 等比缩放（三个方向一起变）')} />
       </div>
 
       <div className="tf-actions">
-        <button type="button" className="mini-btn" onClick={moveSelectedToOrigin} title="把物体放到世界原点 (0,0,0)">
-          🎯 移到原点
+        <button type="button" className="mini-btn" onClick={moveSelectedToOrigin} title={tr('把物体放到世界原点 (0,0,0)')}>
+          {tr('🎯 移到原点')}
         </button>
-        <button type="button" className="mini-btn" onClick={snapSelectedToGrid} title={`位置对齐到 ${prefs.gridSize} 格的网格`}>
-          🧲 对齐网格
+        <button type="button" className="mini-btn" onClick={snapSelectedToGrid} title={tr('位置对齐到 {0} 格的网格', prefs.gridSize)}>
+          {tr('🧲 对齐网格')}
         </button>
         <button type="button" className="mini-btn" onClick={() => resetRotation(obj.id)}>
-          ↺ 旋转归零
+          {tr('↺ 旋转归零')}
         </button>
         <button type="button" className="mini-btn" onClick={() => resetScale(obj.id)}>
-          ↺ 缩放复原
+          {tr('↺ 缩放复原')}
         </button>
       </div>
       <div className="hint">
-        ⌨️ 选中后用 <b>方向键</b> 或 <b>W A S D</b> 移动，<b>Shift</b> 一次走 10 倍，<b>PageUp / PageDown</b> 上下。
+        {tr('⌨️ 选中后用')} <b>{tr('方向键')}</b> {tr('或')} <b>W A S D</b> {tr('移动，')}<b>Shift</b> {tr('一次走 10 倍，')}<b>PageUp / PageDown</b> {tr('上下。')}
       </div>
     </Section>
   );
@@ -378,8 +407,8 @@ export function PropertyPanel() {
       <div className="side-panel props">
         <div className="props-empty">
           <div className="big-emoji">👆</div>
-          <p>点一下场景里的物体，就可以在这里修改它的位置、大小和颜色。</p>
-          <p className="hint">小技巧：按住 Shift 点选多个物体，再点“组合”变成一个角色。</p>
+          <p>{tr('点一下场景里的物体，就可以在这里修改它的位置、大小和颜色。')}</p>
+          <p className="hint">{tr('小技巧：按住 Shift 点选多个物体，再点“组合”变成一个角色。')}</p>
         </div>
       </div>
     );
@@ -389,20 +418,18 @@ export function PropertyPanel() {
       <div className="side-panel props">
         <div className="props-empty">
           <div className="big-emoji">🧩</div>
-          <p>选中了 {selected.length} 个物体</p>
+          <p>{tr('选中了')} {selected.length} {tr('个物体')}</p>
           <button type="button" className="primary-btn" onClick={groupSelected}>
-            组合成一个角色
+            {tr('组合成一个角色')}
           </button>
           <button type="button" className="act-btn wide" onClick={() => store.set({ showSaveTemplate: true })}>
-            ⭐ 把它们保存为模板
+            {tr('⭐ 把它们保存为模板')}
           </button>
-          <ul className="sel-list">
-            {selected.map((o) => (
-              <li key={o.id}>
-                {KIND_EMOJI[o.kind]} {o.name}
-              </li>
-            ))}
-          </ul>
+          <div className="sel-list">
+            <ObjectList count={selected.length} selectedIndex={-1} empty="">
+              {i => <div key={selected[i].id} className="tree-item">{KIND_EMOJI[selected[i].kind]} {selected[i].name}</div>}
+            </ObjectList>
+          </div>
         </div>
       </div>
     );
@@ -421,29 +448,28 @@ export function PropertyPanel() {
           value={obj.name}
           maxLength={40}
           onChange={(e) => patch({ name: e.target.value }, 'name')}
-          aria-label="名称"
+          aria-label={tr('名称')}
         />
       </div>
       <div className="props-sub">
-        {KIND_LABELS[obj.kind]}
-        {obj.kind === 'group' && ` · 包含 ${childCount} 个零件`}
+        {tr(obj.params.kind === 'solid' ? SOLIDS[obj.params.type][0] : KIND_LABELS[obj.kind])}
+        {obj.kind === 'group' && tr(' · 包含 {0} 个零件', childCount)}
       </div>
 
       {isPaintable(obj.kind) && (
         <button type="button" className="go-btn paint" onClick={() => store.set({ mode: 'paint' })}>
-          🎨 在{obj.kind === 'box' ? '方块' : '表面'}上画画
+          {obj.kind === 'box' ? tr('🎨 在方块上画画') : tr('🎨 在表面上画画')}
         </button>
       )}
-      {!obj.parentId && (
-        <button
-          type="button"
-          className="go-btn code"
-          onClick={() => store.set({ mode: 'code', codeTargetId: obj.id })}
-        >
-          🧩 给它编程{obj.script?.workspace ? '（已有程序）' : ''}
-        </button>
-      )}
+      <button
+        type="button"
+        className="go-btn code"
+        onClick={() => store.set({ mode: 'code', codeTargetId: obj.id })}
+      >
+        {tr('🧩 给它编程')}{obj.script?.workspace ? tr('（已有程序）') : ''}
+      </button>
 
+      <AssetButtons obj={obj} />
       <TemplateButtons obj={obj} />
 
       <GeometryFields obj={obj} />
@@ -451,33 +477,40 @@ export function PropertyPanel() {
       <TransformEditor obj={obj} objects={objects} />
 
       {obj.kind === 'group' && (
-        <Section title="🎨 整个组合统一换色">
+        <Section title={tr('🎨 整个组合统一换色')}>
           <ColorField value={groupColor(obj, objects)} onChange={(c) => colorizeGroup(obj.id, c)} />
-          <div className="hint">会把组合里所有零件变成同一种颜色；想单独改某个零件，在左边列表里选中它。</div>
+          <div className="hint">{tr('会把组合里所有零件变成同一种颜色；想单独改某个零件，在左边列表里选中它。')}</div>
         </Section>
       )}
 
       {obj.kind !== 'group' && (
-        <Section title="🎨 颜色">
+        <Section title={tr('🎨 颜色')}>
           <ColorField value={obj.color} onChange={(c) => patch({ color: c }, 'color')} />
           <details className="advanced">
-            <summary>材质（光滑 / 金属 / 透明）</summary>
+            <summary>{tr('材质（光滑 / 金属 / 发光 / 透明）')}</summary>
             <SliderField
-              label="粗糙"
+              label={tr('粗糙')}
               value={obj.material.roughness}
               min={0}
               max={1}
               onChange={(v) => patch({ material: { ...obj.material, roughness: v } }, 'rough')}
             />
             <SliderField
-              label="金属感"
+              label={tr('金属感')}
               value={obj.material.metalness}
               min={0}
               max={1}
               onChange={(v) => patch({ material: { ...obj.material, metalness: v } }, 'metal')}
             />
             <SliderField
-              label="不透明"
+              label={tr('自发光')}
+              value={obj.material.glow ?? 0}
+              min={0}
+              max={8}
+              onChange={(glow) => patch({ material: { ...obj.material, glow } }, 'glow')}
+            />
+            <SliderField
+              label={tr('不透明')}
               value={obj.material.opacity}
               min={0.1}
               max={1}
@@ -487,8 +520,8 @@ export function PropertyPanel() {
         </Section>
       )}
 
-      <Section title="👁️ 显示">
-        <Toggle checked={obj.visible} onChange={(v) => updateObject(obj.id, { visible: v })} label="在场景中显示" />
+      <Section title={tr('👁️ 显示')}>
+        <Toggle checked={obj.visible} onChange={(v) => updateObject(obj.id, { visible: v })} label={tr('在场景中显示')} />
       </Section>
     </div>
   );

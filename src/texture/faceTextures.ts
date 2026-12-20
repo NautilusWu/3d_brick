@@ -1,3 +1,4 @@
+import { tr } from '../i18n/language';
 import * as THREE from 'three';
 import type { PaintSlot } from '../types/scene';
 import { paintCanvasSize } from '../types/scene';
@@ -30,7 +31,7 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
       images.set(src, img);
       resolve(img);
     };
-    img.onerror = () => reject(new Error('图片加载失败'));
+    img.onerror = () => reject(new Error(tr('图片加载失败')));
     img.src = src;
   }).finally(() => pending.delete(src));
   pending.set(src, result);

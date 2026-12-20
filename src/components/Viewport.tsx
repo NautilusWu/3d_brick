@@ -1,3 +1,4 @@
+import { tr } from '../i18n/language';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
@@ -12,7 +13,9 @@ import { getBackdrop } from '../scene/stage';
 import { flushPendingWorkspace } from '../blocks/pendingWorkspace';
 import { CAMERA_FAR, CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE, GROUND_RADIUS, SHADOW_MAX_HALF, SHADOW_MIN_HALF } from '../scene/world';
 import { paintSlotForHit } from '../texture/paintBridge';
-import { objectRegistry, SceneObjectView } from './SceneObjectView';
+import { shadowResolution } from '../scene/instances';
+import { applyTransform } from '../scene/registry';
+import { objectRegistry, SceneChildren } from './SceneObjectView';
 import { SpeechBubbles } from './SpeechBubbles';
 import { CornerGizmo, KeyboardCamera, WorldAxes } from './SceneHelpers';
 import { GRID_SIZES, groupSelected, selectionHasGroup, setPrefs, ungroupSelected } from '../scene/store';
@@ -22,19 +25,35 @@ let lastTransformEnd = 0;
 /** 选中物体的外框 */
 function SelectionBoxes() {
   const selectedIds = useStore((s) => s.selectedIds);
+  // 拆开大组合可能一次选中上万件；用一个总包围框表示这次多选。
+  const combined = selectedIds.length > 128;
+  const objects = useStore(s => s.project.objects);
   const helpers = useMemo(
     () =>
-      selectedIds.map(() => {
+      (combined ? [selectedIds[0]] : selectedIds).map(() => {
         const h = new THREE.Box3Helper(new THREE.Box3(), new THREE.Color('#ff4d8d'));
         h.raycast = () => {};
         (h.material as THREE.LineBasicMaterial).depthTest = false;
         h.renderOrder = 999;
         return h;
       }),
-    [selectedIds],
+    [selectedIds, combined],
   );
   useEffect(() => () => helpers.forEach((helper) => helper.dispose()), [helpers]);
+  useLayoutEffect(() => {
+    if (!combined) return;
+    const h = helpers[0];
+    h.box.makeEmpty();
+    for (const id of selectedIds) {
+      const target = objectRegistry.get(id);
+      if (!target) continue;
+      target.updateWorldMatrix(true, false);
+      h.box.expandByObject(target);
+    }
+    h.visible = !h.box.isEmpty();
+  }, [combined, helpers, selectedIds, objects]);
   useFrame(() => {
+    if (combined) return;
     selectedIds.forEach((id, i) => {
       const o = objectRegistry.get(id);
       const h = helpers[i];
@@ -61,7 +80,9 @@ function Gizmo() {
   const space = useStore((s) => s.prefs.coordSpace);
   const objects = useStore((s) => s.project.objects);
   const [, refresh] = useState(0);
-  const target = id ? objectRegistry.get(id) : undefined;
+  const registered = id ? objectRegistry.get(id) : undefined;
+  // 被选中的实例在本次提交后会有独立的编辑网格。
+  const target = registered?.userData.instanceColor ? undefined : registered;
   const controls = useRef<React.ElementRef<typeof TransformControls> | null>(null);
   const bindControls = useCallback((next: React.ElementRef<typeof TransformControls> | null) => {
     // 该控件直接监听画布和 document。卸载时一并清理监听器和手柄网格。
@@ -71,8 +92,8 @@ function Gizmo() {
 
   // 新零件的 ref 已注册。在下一帧绘制前替换旧手柄，端点也使用同一个目标。
   useLayoutEffect(() => {
-    if (id && target !== objectRegistry.get(id)) refresh((n) => n + 1);
-  }, [id, objects, target]);
+    if (id && registered !== objectRegistry.get(id)) refresh((n) => n + 1);
+  }, [id, objects, registered]);
 
   if (!target || !id) return null;
   const obj = objects.find((o) => o.id === id);
@@ -153,7 +174,7 @@ function PointHandle({ objectId, index, point, onMove }: { objectId: string; ind
         lastTransformEnd = performance.now();
       }}
       onClick={(e) => e.stopPropagation()}
-      userData={{ noExport: true }}
+      userData={{ noExport: true, noCollision: true }}
     >
       <sphereGeometry args={[hover ? 0.16 : 0.13, 16, 12]} />
       <meshBasicMaterial color={hover ? '#ff4d8d' : '#ffffff'} depthTest={false} transparent opacity={0.95} />
@@ -307,6 +328,11 @@ function SceneContent() {
       else select(obj.id);
       return;
     }
+    if (s.mode === 'code') {
+      flushPendingWorkspace();
+      store.set({ selectedIds: [obj.id], codeTargetId: obj.id });
+      return;
+    }
     // 从根到自己的路径
     const path: SceneObject[] = [];
     let cur: SceneObject | undefined = obj;
@@ -315,12 +341,6 @@ function SceneContent() {
     while (cur && guard++ < byId.size) {
       path.unshift(cur);
       cur = cur.parentId ? byId.get(cur.parentId) : undefined;
-    }
-    if (s.mode === 'code') {
-      const root = path[0];
-      flushPendingWorkspace();
-      store.set({ selectedIds: [root.id], codeTargetId: root.id });
-      return;
     }
     const additive = e.nativeEvent.shiftKey || e.nativeEvent.metaKey || e.nativeEvent.ctrlKey;
     if (additive) {
@@ -345,12 +365,17 @@ function SceneContent() {
 
   useEffect(() => () => void (document.body.style.cursor = 'auto'), []);
 
-  const roots = childrenMap.get(null) ?? [];
+  // 一个更新循环只跟踪有运行时变换的角色。重置时控制器同步恢复原值。
+  useFrame(() => {
+    if (!runtime.active) return;
+    for (const [id, transform] of runtime.overrides) {
+      const target = objectRegistry.get(id);
+      if (target) applyTransform(target, transform);
+    }
+  }, -1);
   return (
     <>
-      {roots.map((o) => (
-        <SceneObjectView key={o.id} obj={o} childrenMap={o.kind === 'group' ? childrenMap : undefined} onPick={onPick} onHover={onHover} />
-      ))}
+      <SceneChildren parts={childrenMap.get(null) ?? []} childrenMap={childrenMap} onPick={onPick} onHover={onHover} />
       <SpeechBubbles />
       {mode !== 'play' && <SelectionBoxes />}
       <Gizmo />
@@ -361,6 +386,49 @@ function SceneContent() {
 const ORIGIN = new THREE.Vector3();
 
 /** 舞台：天空、地面、网格、星星。试玩时程序可以换背景 */
+function StudioLights() {
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    // 顶部柔光箱和两侧条形灯在金属表面形成清晰的长条反光。
+    const studio = new THREE.Scene();
+    studio.background = new THREE.Color('#6b7081');
+    const plane = new THREE.PlaneGeometry();
+    const materials: THREE.MeshBasicMaterial[] = [];
+    const softbox = (x: number, y: number, z: number, w: number, h: number, brightness: number, color: string) => {
+      const material = new THREE.MeshBasicMaterial({ color });
+      materials.push(material);
+      material.color.multiplyScalar(brightness);
+      const panel = new THREE.Mesh(plane, material);
+      panel.position.set(x, y, z);
+      panel.scale.set(w, h, 1);
+      panel.lookAt(ORIGIN);
+      studio.add(panel);
+    };
+    softbox(-0.5, -0.2, 7, 5.6, 6, 0.97, '#fafaff');
+    softbox(-5, 2, 5, 2.3, 10, 5, '#e4eeff');
+    softbox(6, 1, 3, 1.4, 9, 4, '#ffe4d4');
+    softbox(0, 6, 2, 9, 6, 5, '#fff5e6');
+    softbox(0, 2, -6, 6, 3, 3, '#dceaff');
+    softbox(-5, 0, -4, 1.5, 11, 8, '#afddff');
+    softbox(5, 0, -4, 1.5, 11, 8, '#fff4db');
+    const target = pmrem.fromScene(studio, 0.035);
+    plane.dispose();
+    materials.forEach(material => material.dispose());
+    const previous = scene.environment;
+    scene.environment = target.texture;
+    pmrem.dispose();
+    return () => {
+      scene.environment = previous;
+      target.dispose();
+    };
+  }, [gl, scene]);
+  return <>
+    <directionalLight color="#d1ebff" position={[-6,4,-7]} intensity={3.1}/>
+    <directionalLight color="#ffebd1" position={[5,3,-6]} intensity={2.5}/>
+  </>;
+}
+
 function Stage() {
   const mode = useStore((s) => s.mode);
   const id = useStore((s) => (runtime.active && runtime.backdrop) || s.project.stage?.backdrop);
@@ -409,11 +477,12 @@ function Stage() {
       <color attach="background" args={[b.sky]} />
       <fog ref={fogRef} attach="fog" args={[b.sky, 30, 90]} />
       <hemisphereLight args={b.light} />
+      {id === 'studio' && <StudioLights />}
       {b.ground ? (
         <mesh rotation-x={-Math.PI / 2} position-y={-0.004} receiveShadow raycast={() => null} userData={{ noExport: true }}>
           <circleGeometry args={[GROUND_RADIUS, 128]} />
           {/* 往后推一点深度，相机离得远时不会和网格“打架”（闪烁、缺一块） */}
-          <meshStandardMaterial color={b.ground} roughness={1} polygonOffset polygonOffsetFactor={2} polygonOffsetUnits={2} />
+          <meshStandardMaterial metalness={id === 'studio' ? 0.85 : 0} color={b.ground} roughness={1} polygonOffset polygonOffsetFactor={2} polygonOffsetUnits={2} />
         </mesh>
       ) : (
         <mesh rotation-x={-Math.PI / 2} position-y={-0.001} receiveShadow raycast={() => null}>
@@ -455,6 +524,7 @@ const SUN_DIR = new THREE.Vector3(6, 12, 6).normalize();
  * 现在阴影范围以观察点为中心，相机越远覆盖得越大（15～120 格）。
  */
 function SunLight() {
+  const resolution = useStore(s => shadowResolution(s.project.objects.length));
   const ref = useRef<THREE.DirectionalLight>(null);
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3 } | null;
@@ -463,11 +533,13 @@ function SunLight() {
   useEffect(() => {
     const light = ref.current;
     if (!light) return;
+    lastHalf.current = 0;
     scene.add(light.target);
     return () => {
       scene.remove(light.target);
+      light.shadow.dispose();
     };
-  }, [scene]);
+  }, [scene, resolution]);
   useFrame(() => {
     const light = ref.current;
     if (!light) return;
@@ -491,7 +563,7 @@ function SunLight() {
       light.shadow.bias = -0.0004 * (half / SHADOW_MIN_HALF) ** 0.5;
     }
   });
-  return <directionalLight ref={ref} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} />;
+  return <directionalLight ref={ref} intensity={1.6} key={resolution} castShadow shadow-mapSize={[resolution, resolution]} shadow-bias={-0.0004} />;
 }
 
 function Controls() {
@@ -516,10 +588,10 @@ function SceneToolbar() {
   return (
     <div className="scene-toolbar" onPointerDown={(e) => e.stopPropagation()}>
       <div className="tb-group">
-        {btn(prefs.showAxes, '🧭 坐标轴', '显示 / 隐藏世界坐标轴和原点', () => setPrefs({ showAxes: !prefs.showAxes }))}
-        {btn(prefs.showGrid, '▦ 网格', '显示 / 隐藏地面网格', () => setPrefs({ showGrid: !prefs.showGrid }))}
-        <label className="tb-select" title="网格间距（也是吸附的步长）">
-          间距
+        {btn(prefs.showAxes, tr('🧭 坐标轴'), tr('显示 / 隐藏世界坐标轴和原点'), () => setPrefs({ showAxes: !prefs.showAxes }))}
+        {btn(prefs.showGrid, tr('▦ 网格'), tr('显示 / 隐藏地面网格'), () => setPrefs({ showGrid: !prefs.showGrid }))}
+        <label className="tb-select" title={tr('网格间距（也是吸附的步长）')}>
+          {tr('间距')}
           <select value={prefs.gridSize} onChange={(e) => setPrefs({ gridSize: Number(e.target.value) })}>
             {GRID_SIZES.map((g) => (
               <option key={g} value={g}>
@@ -528,22 +600,22 @@ function SceneToolbar() {
             ))}
           </select>
         </label>
-        {btn(snap, '🧲 吸附', '拖动控制柄时对齐网格', () => store.set({ snap: !snap }))}
+        {btn(snap, tr('🧲 吸附'), tr('拖动控制柄时对齐网格'), () => store.set({ snap: !snap }))}
       </div>
       <div className="tb-group">
-        {btn(false, '🧩 组合', '把选中的多个物体组合起来（Ctrl+G）', groupSelected, selected.length < 2)}
-        {btn(false, '✂️ 拆开', '取消组合', ungroupSelected, !hasGroup)}
+        {btn(false, tr('🧩 组合'), tr('把选中的多个物体组合起来（Ctrl+G）'), groupSelected, selected.length < 2)}
+        {btn(false, tr('✂️ 拆开'), tr('取消组合'), ungroupSelected, !hasGroup)}
       </div>
       <div className="tb-group">
-        <span className="tb-label">⌨️ 键盘</span>
-        {btn(prefs.keyTarget === 'object', '移动物体', '方向键 / WASD 移动选中的物体', () => setPrefs({ keyTarget: 'object' }))}
-        {btn(prefs.keyTarget === 'camera', '转动相机', '方向键转动相机，WASD 平移，PageUp/PageDown 拉近拉远', () => setPrefs({ keyTarget: 'camera' }))}
+        <span className="tb-label">{tr('⌨️ 键盘')}</span>
+        {btn(prefs.keyTarget === 'object', tr('移动物体'), tr('方向键 / WASD 移动选中的物体'), () => setPrefs({ keyTarget: 'object' }))}
+        {btn(prefs.keyTarget === 'camera', tr('转动相机'), tr('方向键转动相机，WASD 平移，PageUp/PageDown 拉近拉远'), () => setPrefs({ keyTarget: 'camera' }))}
         {prefs.keyTarget === 'object' && (
-          <label className="tb-select" title="W / S（↑ / ↓）在哪个平面里移动">
-            平面
+          <label className="tb-select" title={tr('W / S（↑ / ↓）在哪个平面里移动')}>
+            {tr('平面')}
             <select value={prefs.movePlane} onChange={(e) => setPrefs({ movePlane: e.target.value as 'xz' | 'xy' })}>
-              <option value="xz">水平 X-Z</option>
-              <option value="xy">竖直 X-Y</option>
+              <option value="xz">{tr('水平 X-Z')}</option>
+              <option value="xy">{tr('竖直 X-Y')}</option>
             </select>
           </label>
         )}
@@ -579,7 +651,7 @@ export function Viewport() {
         {mode !== 'play' && <CornerGizmo />}
       </Canvas>
       {mode === 'build' && <SceneToolbar />}
-      {mode === 'build' && <div className="viewport-hint">拖动空白处旋转 · 滚轮缩放 · 右键平移 · Shift+点击多选</div>}
+      {mode === 'build' && <div className="viewport-hint">{tr('拖动空白处旋转 · 滚轮缩放 · 右键平移 · Shift+点击多选')}</div>}
     </div>
   );
 }

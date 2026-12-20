@@ -4,16 +4,19 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { expect, it } from 'vitest';
 import { myWork } from '../vite/myWork';
-import { createEmptyProject } from '../src/scene/factory';
+import { shapeFile } from '../src/storage/assets';
+import { templateFromSelection } from '../src/templates/template';
+import { createObject, createEmptyProject } from '../src/scene/factory';
 
-it('在 mywork 新建、更新和读取作品，并拒绝同名创建与旧版本覆盖', async () => {
+it('本机作品、形状和模板分目录读写，拒绝同名创建与旧版本覆盖', async () => {
   const root = await mkdtemp(join(tmpdir(), 'shapecraft-mywork-'));
   try {
-    let middleware;
+    const routes = new Map();
     myWork().configureServer({
       config: { root },
-      middlewares: { use: (_, handler) => { middleware = handler; } },
+      middlewares: { use: (url, handler) => routes.set(url, handler) },
     });
+    let middleware = routes.get('/__shapecraft/mywork');
     const origin = 'http://localhost:5173';
     const name = '试验赛道.shapecraft.json';
     const path = join(root, 'mywork', name);
@@ -48,6 +51,27 @@ it('在 mywork 新建、更新和读取作品，并拒绝同名创建与旧版�
     await writeFile(path, JSON.stringify(external));
     expect((await request('PUT', edited, updated.headers.get('etag'))).status).toBe(412);
     expect(await (await request()).json()).toEqual(external);
+
+    const obj = createObject('extrude');
+    const shape = shapeFile(obj, '轮廓');
+    const template = templateFromSelection([obj], [obj.id], '组合');
+    for (const [folder, filename, asset] of [
+      ['mytemplates','组合.template.json',template],
+      ['myshapes','轮廓.shape.json',shape],
+    ]) {
+      middleware = routes.get('/__shapecraft/' + folder);
+      expect((await request('POST',p,undefined,filename)).status).toBe(400);
+      const created = await request('POST',asset,undefined,filename);
+      expect(created.status).toBe(201);
+      const tag = created.headers.get('etag');
+      expect((await request('POST',asset,undefined,filename)).status).toBe(409);
+      expect((await request('GET',undefined,undefined,'../'+filename)).status).toBe(400);
+      expect(await (await request('GET',undefined,undefined,null)).json()).toEqual([filename]);
+      const changed = {...asset,name:'修改后'};
+      expect((await request('PUT',changed,tag,filename)).status).toBe(200);
+      expect((await request('PUT',asset,tag,filename)).status).toBe(412);
+      expect(await (await request('GET',undefined,undefined,filename)).json()).toEqual(JSON.parse(JSON.stringify(changed)));
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import type { PaintSlot, PolylineParams, SceneObject } from '../types/scene';
 import { FACE_NAMES, isPaintable, resolvePaintSlot } from '../types/scene';
@@ -12,6 +12,8 @@ import { paintBridge, paintSlotForHit, uvToCanvas } from '../texture/paintBridge
 import { runtime } from '../runtime/controller';
 import { DEG } from '../scene/transforms';
 
+import { StaticParts } from './StaticParts';
+import { BATCH_THRESHOLD, partitionParts } from '../scene/instances';
 import { objectRegistry } from '../scene/registry';
 export { objectRegistry };
 
@@ -19,11 +21,37 @@ export interface PickHandler {
   (obj: SceneObject, e: ThreeEvent<MouseEvent>): void;
 }
 
-interface Props {
-  obj: SceneObject;
+interface PartProps {
   childrenMap?: Map<string | null, SceneObject[]>;
+  staticParts?: boolean;
   onPick: PickHandler;
   onHover: (obj: SceneObject | null) => void;
+}
+
+interface Props extends PartProps {
+  obj: SceneObject;
+}
+
+interface ChildrenProps extends PartProps {
+  parts: SceneObject[];
+}
+
+/** 改动单件时只重建它所在的分区。正在绘画或拖动的零件使用普通网格。 */
+export function SceneChildren({ parts, childrenMap, staticParts = true, onPick, onHover }: ChildrenProps) {
+  const batching = useStore(s => staticParts && s.project.objects.length >= BATCH_THRESHOLD);
+  const adaptive = useStore(s => s.project.objects.length >= 3000);
+  const editing = useStore(s => s.mode === 'paint' || (s.mode === 'build' && s.selectedIds.length === 1)
+    ? s.selectedIds[0] : undefined);
+  const { singles, cells } = useMemo(() => batching
+    ? partitionParts(parts, editing)
+    : { singles: parts, cells: new Map<string, SceneObject[]>() }, [parts, editing, batching]);
+  return <>
+    {singles.map(o => <SceneObjectView key={o.id} obj={o}
+      staticParts={staticParts && !o.script} childrenMap={o.kind === 'group' ? childrenMap : undefined}
+      onPick={onPick} onHover={onHover} />)}
+    {Array.from(cells, ([key, batch]) => <StaticParts key={'cell:' + key} parts={batch}
+      adaptive={adaptive} onPick={onPick} onHover={onHover} />)}
+  </>;
 }
 
 function resolveExpression(name: string | undefined, obj: SceneObject): string | null {
@@ -34,6 +62,8 @@ function resolveExpression(name: string | undefined, obj: SceneObject): string |
 }
 
 interface MatProps {
+  emissive: string;
+  emissiveIntensity: number;
   flatShading: boolean;
   roughness: number;
   metalness: number;
@@ -97,7 +127,11 @@ function PaintableMaterials({ obj, color, paintSlot }: { obj: SceneObject; color
   const expression = useStore(() => runtime.active ? runtime.overrides.get(obj.id)?.expression : undefined);
   const exprLayer = resolveExpression(expression, obj);
   const m = obj.material;
-  const mat: MatProps = { flatShading: isLowPoly(obj.params), roughness: m.roughness, metalness: m.metalness, transparent: m.opacity < 1, opacity: m.opacity };
+  const mat: MatProps = {
+    emissive: m.glow ? color : '#000000', emissiveIntensity: m.glow || 1,
+    flatShading: isLowPoly(obj.params), roughness: m.roughness, metalness: m.metalness,
+    transparent: m.opacity < 1, opacity: m.opacity,
+  };
 
   // 仅当前绘画目标需要分面，其他纯色零件继续使用单个材质。
   if (!paintSlot && !exprLayer && !Object.values(obj.faces ?? {}).some(Boolean)) {
@@ -121,6 +155,7 @@ function PaintableMaterials({ obj, color, paintSlot }: { obj: SceneObject; color
       </>
     );
   }
+  const single = obj.kind !== 'cylinder' && obj.kind !== 'cone';
   const surface = (
     <SlotMaterial
       obj={obj}
@@ -128,12 +163,12 @@ function PaintableMaterials({ obj, color, paintSlot }: { obj: SceneObject; color
       color={color}
       layer={obj.faces?.surface ?? null}
       forceTexture={paintSlot === 'surface'}
-      attach={obj.kind === 'sphere' ? 'material' : 'material-0'}
+      attach={single ? 'material' : 'material-0'}
       mat={mat}
     />
   );
   // 球只有一个材质；圆柱/圆锥：0 侧面、1 顶面、2 底面（圆锥没有顶面，但材质位置保留）
-  if (obj.kind === 'sphere') return surface;
+  if (single) return surface;
   const cap = (slot: 'capTop' | 'capBottom', index: number) => (
     <SlotMaterial
       obj={obj}
@@ -284,6 +319,8 @@ function ObjectGeometry({
       ) : (
         <meshStandardMaterial
           color={color}
+          emissive={m.glow ? color : '#000000'}
+          emissiveIntensity={m.glow || 1}
           roughness={m.roughness}
           metalness={m.metalness}
           transparent={m.opacity < 1}
@@ -309,25 +346,12 @@ function RoadMaterials({ road, spans, color }: { road: NonNullable<PolylineParam
   );
 }
 
-export const SceneObjectView = memo(function SceneObjectView({ obj, childrenMap, onPick, onHover }: Props) {
+export const SceneObjectView = memo(function SceneObjectView({ obj, childrenMap, staticParts, onPick, onHover }: Props) {
   const ref = useRef<THREE.Group | null>(null);
-  const wasMoving = useRef(false);
   const color = useStore(() => runtime.active ? runtime.colorFor(obj.id) : undefined) ?? obj.color;
   const visible = useStore(() => runtime.active ? runtime.overrides.get(obj.id)?.visible : undefined) ?? obj.visible;
 
-  // 只更新有程序覆盖的角色。重置或重跑后恢复上次改过的变换。
-  useFrame(() => {
-    const o = runtime.active ? runtime.overrides.get(obj.id) : undefined;
-    const g = ref.current;
-    if (!g || (!o && !wasMoving.current)) return;
-    const { position, rotation, scale } = o ?? obj;
-    g.position.set(...position);
-    g.rotation.set(rotation[0] * DEG, rotation[1] * DEG, rotation[2] * DEG);
-    g.scale.set(scale[0] || 1e-4, scale[1] || 1e-4, scale[2] || 1e-4);
-    wasMoving.current = !!o;
-  });
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const id = obj.id;
     return () => {
       if (objectRegistry.get(id) === ref.current) objectRegistry.delete(id);
@@ -344,15 +368,15 @@ export const SceneObjectView = memo(function SceneObjectView({ obj, childrenMap,
           objectRegistry.set(obj.id, g);
         }
       }}
+      name={obj.name}
       position={obj.position}
       rotation={[obj.rotation[0] * DEG, obj.rotation[1] * DEG, obj.rotation[2] * DEG]}
       scale={obj.scale.map((v) => v || 1e-4) as [number, number, number]}
       visible={visible}
     >
       {obj.kind !== 'group' && <ObjectGeometry obj={obj} color={color} onPick={onPick} onHover={onHover} />}
-      {kids.map((k) => (
-        <SceneObjectView key={k.id} obj={k} childrenMap={k.kind === 'group' ? childrenMap : undefined} onPick={onPick} onHover={onHover} />
-      ))}
+      {kids.length > 0 && <SceneChildren parts={kids} childrenMap={childrenMap} staticParts={staticParts}
+        onPick={onPick} onHover={onHover} />}
     </group>
   );
 });

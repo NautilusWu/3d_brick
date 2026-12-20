@@ -47,7 +47,7 @@ export function buildHull(root: THREE.Object3D, cache?: HullCache): Hull | null 
   const parts: OBB[] = [];
   const aabb = new THREE.Box3();
   const visit = (o: THREE.Object3D) => {
-    if (!o.visible) return;
+    if (!o.visible || o.userData.noCollision) return;
     const mesh = o as THREE.Mesh;
     if (mesh.isMesh && mesh.geometry) {
       const g = mesh.geometry;

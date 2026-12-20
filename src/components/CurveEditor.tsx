@@ -1,3 +1,5 @@
+import { tr } from '../i18n/language';
+import { useLanguage } from '../i18n/useLanguage';
 import type { CurveParams, SceneObject } from '../types/scene';
 import { updateObject, updateParams } from '../scene/store';
 import { CURVE_PRESETS, detectCurveVariables, MAX_CURVE_SAMPLES, sampleCurve } from '../geometry/curves';
@@ -47,7 +49,8 @@ export function CurveEditor({ obj }: { obj: SceneObject }) {
   const p = obj.params as CurveParams;
   const vars = detectCurveVariables(p);
   const allowed = ['t', ...vars];
-  const result = useMemo(() => sampleCurve(p), [p]);
+  const language = useLanguage();
+  const result = useMemo(() => sampleCurve(p), [p, language]);
   const t0 = evalConstant(p.tMin, NaN);
   const t1 = evalConstant(p.tMax, NaN);
 
@@ -69,31 +72,31 @@ export function CurveEditor({ obj }: { obj: SceneObject }) {
       params.tube = p.tube;
       params.tubeRadius = p.tubeRadius;
     }
-    updateObject(obj.id, { params, name: preset ? `${preset.label}曲线` : obj.name });
+    updateObject(obj.id, { params, name: preset ? tr('{0}曲线', tr(preset.label)) : obj.name });
   };
 
   return (
     <>
-      <Section title="🌀 魔法曲线">
+      <Section title={tr('🌀 魔法曲线')}>
         <div className="preset-row">
           {CURVE_PRESETS.map((pr) => (
             <button
               key={pr.id}
               type="button"
               className={'preset-btn' + (p.preset === pr.id ? ' active' : '')}
-              title={pr.description}
+              title={tr(pr.description)}
               onClick={() => applyPreset(pr.id)}
             >
               <span>{pr.emoji}</span>
-              {pr.label}
+              {tr(pr.label)}
             </button>
           ))}
         </div>
-        {p.preset && <div className="hint">{CURVE_PRESETS.find((x) => x.id === p.preset)?.description}</div>}
+        {p.preset && <div className="hint">{tr(CURVE_PRESETS.find((x) => x.id === p.preset)?.description ?? '')}</div>}
       </Section>
 
-      <Section title="🔧 调节参数">
-        {vars.length === 0 && <div className="hint">公式里还没有可以调节的字母参数（比如 R、h）。</div>}
+      <Section title={tr('🔧 调节参数')}>
+        {vars.length === 0 && <div className="hint">{tr('公式里还没有可以调节的字母参数（比如 R、h）。')}</div>}
         {vars.map((v) => {
           const [min, max, step] = VAR_RANGES[v] ?? [-5, 5, 0.01];
           return (
@@ -111,13 +114,13 @@ export function CurveEditor({ obj }: { obj: SceneObject }) {
           );
         })}
         <div className="t-range">
-          <span>t 从</span>
+          <span>{tr('t 从')}</span>
           <input
             className={'formula-input small' + (Number.isFinite(t0) ? '' : ' error')}
             value={p.tMin}
             onChange={(e) => updateParams(obj.id, { tMin: e.target.value }, { coalesce: `curve-tmin-${obj.id}` })}
           />
-          <span>到</span>
+          <span>{tr('到')}</span>
           <input
             className={'formula-input small' + (Number.isFinite(t1) ? '' : ' error')}
             value={p.tMax}
@@ -126,20 +129,20 @@ export function CurveEditor({ obj }: { obj: SceneObject }) {
         </div>
         <div className="hint">
           {Number.isFinite(t0) && Number.isFinite(t1)
-            ? `t 从 ${t0.toFixed(2)} 变化到 ${t1.toFixed(2)}（约 ${(Math.abs(t1 - t0) / (2 * Math.PI)).toFixed(1)} 圈）`
-            : '可以写 pi，例如 6*pi'}
+            ? tr('t 从 {0} 变化到 {1}（约 {2} 圈）', t0.toFixed(2), t1.toFixed(2), (Math.abs(t1 - t0) / (2 * Math.PI)).toFixed(1))
+            : tr('可以写 pi，例如 6*pi')}
         </div>
       </Section>
 
-      <Section title="💪 厚度">
+      <Section title={tr('💪 厚度')}>
         <Toggle
           checked={p.tube}
           onChange={(v) => updateParams(obj.id, { tube: v })}
-          label="变成有厚度的管子（弹簧！）"
+          label={tr('变成有厚度的管子（弹簧！）')}
         />
         {p.tube && (
           <SliderField
-            label="管子粗细"
+            label={tr('管子粗细')}
             value={p.tubeRadius}
             min={0.02}
             max={0.6}
@@ -147,19 +150,19 @@ export function CurveEditor({ obj }: { obj: SceneObject }) {
             onChange={(v) => updateParams(obj.id, { tubeRadius: v }, { coalesce: `curve-tube-${obj.id}` })}
           />
         )}
-        <Toggle checked={p.closed} onChange={(v) => updateParams(obj.id, { closed: v })} label="首尾相连" />
+        <Toggle checked={p.closed} onChange={(v) => updateParams(obj.id, { closed: v })} label={tr('首尾相连')} />
       </Section>
 
       <details className="advanced">
-        <summary>🧮 进阶：自己写公式</summary>
+        <summary>{tr('🧮 进阶：自己写公式')}</summary>
         <div className="hint">
-          可以用 + − × ÷ ^、括号、sin cos tan sqrt abs 等函数，pi 表示 π。z 方向朝上。
+          {tr('可以用 + − × ÷ ^、括号、sin cos tan sqrt abs 等函数，pi 表示 π。z 方向朝上。')}
         </div>
         <FormulaInput label="x(t)" value={p.xExpr} allowed={allowed} onChange={(v) => setFormula('xExpr', v)} />
         <FormulaInput label="y(t)" value={p.yExpr} allowed={allowed} onChange={(v) => setFormula('yExpr', v)} />
         <FormulaInput label="z(t)" value={p.zExpr} allowed={allowed} onChange={(v) => setFormula('zExpr', v)} />
         <SliderField
-          label="精细程度（点数）"
+          label={tr('精细程度（点数）')}
           value={p.samples}
           min={16}
           max={MAX_CURVE_SAMPLES}
@@ -167,7 +170,7 @@ export function CurveEditor({ obj }: { obj: SceneObject }) {
           onChange={(v) => updateParams(obj.id, { samples: Math.round(v) }, { coalesce: `curve-samples-${obj.id}` })}
         />
         <div className={'hint' + (result.error ? ' error-text' : '')}>
-          {result.error ? `⚠️ ${result.error}` : `✅ 曲线上有 ${result.points.length} 个点`}
+          {result.error ? `⚠️ ${result.error}` : tr('✅ 曲线上有 {0} 个点', result.points.length)}
         </div>
       </details>
     </>

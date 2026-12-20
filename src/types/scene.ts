@@ -1,3 +1,5 @@
+import type { SolidType } from '../geometry/profiles';
+
 /**
  * 场景数据模型 —— 保存的是“可编辑的参数”，而不是最终三角网格。
  * 所有角度以“度”为单位保存，便于孩子理解与编辑。
@@ -6,6 +8,9 @@
 export type Vec3 = [number, number, number];
 
 export type ObjectKind =
+  | 'mesh'
+  | 'solid'
+  | 'extrude'
   | 'box'
   | 'sphere'
   | 'cylinder'
@@ -14,6 +19,28 @@ export type ObjectKind =
   | 'polyline'
   | 'curve'
   | 'group';
+
+export interface MeshParams {
+  kind: 'mesh';
+  vertices: number[];
+  triangles: number[];
+  crease: number;
+}
+export type Point2 = [number, number];
+export interface ExtrudeParams {
+  kind: 'extrude';
+  points: Point2[];
+  depth: number;
+  round: number;
+}
+export interface SolidParams {
+  kind: 'solid';
+  type: SolidType;
+  width: number;
+  height: number;
+  depth: number;
+  detail: number;
+}
 
 export interface BoxParams {
   kind: 'box';
@@ -82,6 +109,9 @@ export interface GroupParams {
 }
 
 export type GeometryParams =
+  | MeshParams
+  | SolidParams
+  | ExtrudeParams
   | BoxParams
   | SphereParams
   | CylinderParams
@@ -109,12 +139,14 @@ export const FACE_LABELS: Record<FaceName, string> = {
  * 圆柱还有顶面、底面两张圆形画布，圆锥有底面。
  */
 export type PaintSlot = FaceName | 'surface' | 'capTop' | 'capBottom';
-export const PAINTABLE_KINDS: ObjectKind[] = ['box', 'sphere', 'cylinder', 'cone'];
+export const PAINTABLE_KINDS: ObjectKind[] = ['box', 'sphere', 'cylinder', 'cone', 'solid', 'extrude'];
 export const isPaintable = (kind: ObjectKind) => PAINTABLE_KINDS.includes(kind);
 export function paintSlotsFor(kind: ObjectKind): PaintSlot[] {
   switch (kind) {
     case 'box':
       return [...FACE_NAMES];
+    case 'solid':
+    case 'extrude':
     case 'sphere':
       return ['surface'];
     case 'cylinder':
@@ -160,6 +192,7 @@ export interface ObjectScript {
 }
 
 export interface MaterialSettings {
+  glow?: number;
   roughness: number;
   metalness: number;
   opacity: number;

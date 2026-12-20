@@ -1,3 +1,5 @@
+import { Runtime } from '../src/runtime/executor';
+import { compileWorkspace } from '../src/blocks/compiler';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SceneObject, Vec3 } from '../src/types/scene';
 import {
@@ -7,6 +9,7 @@ import {
   listTemplates,
   loadTemplate,
   normalizeTemplate,
+  raceSignals,
   renameTemplate,
   rootOfTemplate,
   saveTemplate,
@@ -412,5 +415,57 @@ describe('模板与场景', () => {
     const back = loadTemplate('tpl-edit');
     expect(back.objects.find((o) => o.name === '嘴巴')!.color).toBe('#000000');
     expect(listTemplates()).toHaveLength(1);
+  });
+});
+
+describe('赛车模板', () => {
+  it('识别自动发车灯，赛车和赛道在旋转缩放的副本里能跑完一圈', async () => {
+    const track = createObject('group', { position: [3, 0, 2], rotation: [0, 90, 0] });
+    const road = createObject('polyline', {
+      parentId: track.id, position: [0, 0, 1],
+      params: { kind: 'polyline', closed: true, thickness: 0.1, points: [[0, 0, 0], [3, 1, 0], [3, 0, 3], [0, 0, 3]] },
+    });
+    const drive = { type: 'motion_drive_lap', fields: { ROUTE: road.id, TERRAIN: 'TRUE' } };
+    const repeat = { type: 'control_repeat', inputs: {
+      TIMES: { shadow: { type: 'math_number', fields: { NUM: 1 } } }, DO: { block: drive },
+    } };
+    const car = createObject('box', {
+      position: [4, 0.05, 2],
+      script: { workspace: { blocks: { blocks: [{ type: 'event_message', fields: { MSG: '绿灯' }, next: { block: repeat } }] } } },
+    });
+    const light = createObject('box', { script: { workspace: { blocks: { blocks: [
+      { type: 'event_run', next: { block: { type: 'event_broadcast', fields: { MSG: '绿灯' } } } },
+    ] } } } });
+    const objects = [track, road, car, light];
+    const ids = [track.id, car.id];
+    expect(raceSignals(objects, ids)).toEqual([light]);
+    expect(raceSignals(objects, [car.id])).toEqual([]);
+    ids.push(light.id);
+    expect(raceSignals(objects, ids)).toEqual([]);
+    const template = templateFromSelection(objects, ids, '赛车');
+    const copy = instantiateTemplate(normalizeTemplate(template), [20, 30]);
+    const root = rootOfTemplate({ objects: copy });
+    root.rotation = [12, 37, 0];
+    root.scale = [0.5, 1.5, 2];
+    const copyCar = copy.find((o) => o.script && o.position[1] === 0.05)!;
+    const programs = new Map(copy.filter((o) => o.script).map((o) => [o.id, compileWorkspace(o.script!.workspace)]));
+    const errors: string[] = [];
+    let time = 0;
+    let highest = 0;
+    const rt: Runtime = new Runtime({
+      now: () => time,
+      frame: async () => {
+        time += 100;
+        highest = Math.max(highest, rt.positionOf(copyCar.id)[1]);
+      },
+      onError: (m) => errors.push(m), onVisualChange: () => {}, findFaceBox: () => undefined,
+    });
+    rt.start(copy, programs);
+    rt.fire('run');
+    for (let i = 0; i < 2000 && rt.threads; i++) await Promise.resolve();
+    expect(rt.threads).toBe(0);
+    expect(errors).toEqual([]);
+    expect(highest).toBeGreaterThan(1);
+    rt.positionOf(copyCar.id).forEach((x, i) => expect(x).toBeCloseTo(copyCar.position[i], 6));
   });
 });

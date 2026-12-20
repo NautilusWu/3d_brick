@@ -1,8 +1,11 @@
+import { tr } from '../i18n/language';
 import type { SceneObject, Vec3 } from '../types/scene';
-import { createObject, indexChildren, MAX_OBJECTS, uid } from '../scene/factory';
+import { createObject, indexChildren, MAX_OBJECTS, subtreeIds, uid } from '../scene/factory';
 import { centroid, fromMatrix, round3, toMatrix, type TRS } from '../scene/transforms';
 import { normalizeProject } from '../storage/projectIO';
 import { footprintRadius } from '../scene/footprint';
+import { compileWorkspace } from '../blocks/compiler';
+import type { Stmt } from '../runtime/program';
 import { remapObjectReferences } from '../blocks/objectReferences';
 
 /**
@@ -35,6 +38,52 @@ export interface TemplateInfo {
 }
 
 export const rootOfTemplate = (t: Pick<Template, 'objects'>): SceneObject => t.objects.find((o) => !o.parentId)!;
+
+function* actionsIn(body: Stmt[]): Generator<Stmt> {
+  for (const s of body) {
+    yield s;
+    if (s.k === 'repeat' || s.k === 'forever') yield* actionsIn(s.body);
+    if (s.k === 'if') {
+      for (const branch of s.branches) yield* actionsIn(branch.body);
+      if (s.otherwise) yield* actionsIn(s.otherwise);
+    }
+  }
+}
+
+/** 同时选中赛车和赛道时，提示把选区外唯一的自动发车信号一起带走。 */
+export function raceSignals(objects: SceneObject[], selected: string[]): SceneObject[] {
+  const included = subtreeIds(objects, selected);
+  const messages = new Set<string>();
+  const senders = new Map<string, Set<SceneObject>>();
+  for (const obj of objects) {
+    if (!obj.script?.workspace) continue;
+    let handlers;
+    try {
+      handlers = compileWorkspace(obj.script.workspace).handlers;
+    } catch {
+      continue; // 无法编译的程序不应阻止保存模型
+    }
+    for (const h of handlers) {
+      for (const s of actionsIn(h.body)) {
+        if (h.event === 'message' && h.arg && included.has(obj.id) && s.k === 'driveLap' && included.has(s.route)) {
+          messages.add(h.arg);
+        }
+        if (h.event === 'run' && s.k === 'broadcast') {
+          if (!senders.has(s.name)) senders.set(s.name, new Set());
+          senders.get(s.name)!.add(obj);
+        }
+      }
+    }
+  }
+  const signals = new Set<SceneObject>();
+  for (const message of messages) {
+    const sources = senders.get(message);
+    if (sources?.size !== 1) continue;
+    const [source] = sources;
+    if (!included.has(source.id)) signals.add(source);
+  }
+  return [...signals];
+}
 
 /** 一次遍历收集选区。只换算最外层选中物体的变换，其子树保留局部坐标。 */
 function collectSelection(objects: SceneObject[], ids: string[]) {
@@ -72,9 +121,9 @@ function collectSelection(objects: SceneObject[], ids: string[]) {
  */
 export function templateFromSelection(objects: SceneObject[], selectedIds: string[], name: string, emoji = '⭐'): Template {
   const { include, world } = collectSelection(objects, selectedIds);
-  if (!world.size) throw new Error('先选中要保存的物体');
+  if (!world.size) throw new Error(tr('先选中要保存的物体'));
   if (include.size + Number(world.size > 1) > MAX_OBJECTS) {
-    throw new Error(`模板最多可包含 ${MAX_OBJECTS} 个物体（含外层组合）`);
+    throw new Error(tr('模板最多可包含 {0} 个物体（含外层组合）', MAX_OBJECTS));
   }
   let picked: SceneObject[] = objects
     .filter((o) => include.has(o.id))
@@ -90,7 +139,7 @@ export function templateFromSelection(objects: SceneObject[], selectedIds: strin
 
   if (world.size > 1) {
     const c = centroid([...world.values()].map((w) => w.position));
-    const root = createObject('group', { name: name || '我的组合', position: [0, 0, 0] });
+    const root = createObject('group', { name: name || tr('我的组合'), position: [0, 0, 0] });
     picked = picked.map((o) =>
       world.has(o.id)
         ? { ...o, parentId: root.id, position: [round3(o.position[0] - c[0]), round3(o.position[1]), round3(o.position[2] - c[2])] as Vec3 }
@@ -102,7 +151,7 @@ export function templateFromSelection(objects: SceneObject[], selectedIds: strin
     root.position = [0, root.position[1], 0];
   }
   const now = Date.now();
-  return { version: TEMPLATE_VERSION, app: 'shapecraft-template', id: uid('tpl'), name: name || '我的模板', emoji, createdAt: now, updatedAt: now, objects: picked };
+  return { version: TEMPLATE_VERSION, app: 'shapecraft-template', id: uid('tpl'), name: name || tr('我的模板'), emoji, createdAt: now, updatedAt: now, objects: picked };
 }
 
 /**
@@ -131,20 +180,20 @@ const str = (v: unknown, fb: string, max: number) => (typeof v === 'string' && v
 
 /** 校验并修复模板数据（来自浏览器存储或文件）。坏数据会抛出错误 */
 export function normalizeTemplate(raw: unknown): Template {
-  if (!raw || typeof raw !== 'object') throw new Error('这不是一个模板');
+  if (!raw || typeof raw !== 'object') throw new Error(tr('这不是一个模板'));
   const r = raw as Record<string, unknown>;
-  if (r.app !== 'shapecraft-template') throw new Error('这不是形状魔法工坊的模板');
-  if (typeof r.version === 'number' && r.version > TEMPLATE_VERSION) throw new Error('这个模板来自更新版本的工坊');
-  if (!Array.isArray(r.objects) || r.objects.length === 0) throw new Error('模板里没有物体');
+  if (r.app !== 'shapecraft-template') throw new Error(tr('这不是形状魔法工坊的模板'));
+  if (typeof r.version === 'number' && r.version > TEMPLATE_VERSION) throw new Error(tr('这个模板来自更新版本的工坊'));
+  if (!Array.isArray(r.objects) || r.objects.length === 0) throw new Error(tr('模板里没有物体'));
   // 复用作品的校验：修复非法字段、重复 id、丢失或循环的父级
   const objects = normalizeProject({ app: 'shapecraft-3d', objects: r.objects }).objects;
-  if (!objects.length) throw new Error('模板里没有可用的物体');
+  if (!objects.length) throw new Error(tr('模板里没有可用的物体'));
   let roots = objects.filter((o) => !o.parentId);
   let list = objects;
   if (roots.length !== 1) {
     // 不止一个根：套一个组合
-    if (objects.length >= MAX_OBJECTS) throw new Error(`模板最多可包含 ${MAX_OBJECTS} 个物体（含外层组合）`);
-    const root = createObject('group', { name: str(r.name, '我的模板', 30), position: [0, 0, 0] });
+    if (objects.length >= MAX_OBJECTS) throw new Error(tr('模板最多可包含 {0} 个物体（含外层组合）', MAX_OBJECTS));
+    const root = createObject('group', { name: str(r.name, tr('我的模板'), 30), position: [0, 0, 0] });
     list = [root, ...objects.map((o) => (o.parentId ? o : { ...o, parentId: root.id }))];
     roots = [root];
   }
@@ -154,7 +203,7 @@ export function normalizeTemplate(raw: unknown): Template {
     version: TEMPLATE_VERSION,
     app: 'shapecraft-template',
     id: str(r.id, uid('tpl'), 80),
-    name: str(r.name, '我的模板', 30),
+    name: str(r.name, tr('我的模板'), 30),
     emoji: str(r.emoji, '⭐', 8),
     createdAt: num(r.createdAt, now),
     updatedAt: num(r.updatedAt, now),
@@ -204,20 +253,20 @@ export function listTemplates(): TemplateInfo[] {
 /** 保存（新建或覆盖）。返回错误信息或 null */
 export function saveTemplate(t: Template): string | null {
   const list = listTemplates().filter((x) => x.id !== t.id);
-  if (list.length >= MAX_MY_TEMPLATES) return `“我的模板”最多 ${MAX_MY_TEMPLATES} 个，先删掉一些吧`;
+  if (list.length >= MAX_MY_TEMPLATES) return tr('“我的模板”最多 {0} 个，先删掉一些吧', MAX_MY_TEMPLATES);
   const data: Template = { ...t, updatedAt: Date.now() };
   list.unshift({ id: t.id, name: t.name, emoji: t.emoji, updatedAt: data.updatedAt, objectCount: t.objects.length });
   try {
     writeTemplate(t.id, JSON.stringify(data), list);
     return null;
   } catch {
-    return '无法保存模板，浏览器存储空间满了或不允许写入。';
+    return tr('无法保存模板，浏览器存储空间满了或不允许写入。');
   }
 }
 
 export function loadTemplate(id: string): Template {
   const raw = get(ITEM_PREFIX + id);
-  if (!raw) throw new Error('找不到这个模板');
+  if (!raw) throw new Error(tr('找不到这个模板'));
   return normalizeTemplate(JSON.parse(raw));
 }
 
@@ -225,7 +274,7 @@ export function deleteTemplate(id: string) {
   try {
     writeTemplate(id, null, listTemplates().filter((x) => x.id !== id));
   } catch {
-    throw new Error('无法删除模板，请检查浏览器存储权限。');
+    throw new Error(tr('无法删除模板，请检查浏览器存储权限。'));
   }
 }
 
@@ -237,7 +286,7 @@ export function renameTemplate(id: string, name: string): string | null {
 /** 复制一个模板（新的 id，名字加“副本”）。返回新模板 */
 export function duplicateTemplate(id: string): Template {
   const t = loadTemplate(id);
-  const copy: Template = { ...structuredClone(t), id: uid('tpl'), name: (t.name + ' 副本').slice(0, 30), createdAt: Date.now() };
+  const copy: Template = { ...structuredClone(t), id: uid('tpl'), name: (t.name + tr(' 副本')).slice(0, 30), createdAt: Date.now() };
   const err = saveTemplate(copy);
   if (err) throw new Error(err);
   return copy;

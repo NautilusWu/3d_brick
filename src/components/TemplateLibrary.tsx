@@ -1,10 +1,15 @@
+import { tr, getLanguage } from '../i18n/language';
+import { AssetList, errorText } from './AssetLibrary';
+import { saveAsset } from '../storage/assets';
+import { flushPendingWorkspace } from '../blocks/pendingWorkspace';
+import { SolidGrid } from './SolidGrid';
 import { useMemo, useState } from 'react';
 import type { ObjectKind } from '../types/scene';
 import { addObject, store, toast, useStore } from '../scene/store';
 import { KIND_EMOJI, KIND_LABELS } from '../scene/factory';
 import { Modal } from './Overlays';
 import { BUILTIN_TEMPLATES, TEMPLATE_CATEGORIES, type BuiltinTemplate, type TemplateCategory } from '../templates/builtin';
-import { deleteTemplate, duplicateTemplate, listTemplates, loadTemplate, renameTemplate } from '../templates/template';
+import { deleteTemplate, duplicateTemplate, listTemplates, loadTemplate, raceSignals, renameTemplate, templateFromSelection } from '../templates/template';
 import { editMyTemplate, insertTemplate, replaceSelectedWith, saveSelectionAsTemplate } from '../templates/actions';
 
 const BASIC_SHAPES: ObjectKind[] = ['box', 'sphere', 'cylinder', 'cone', 'line', 'polyline', 'curve'];
@@ -17,8 +22,8 @@ function BuiltinCard({ t, canReplace }: { t: BuiltinTemplate; canReplace: boolea
     <div className={'tpl-card' + (t.whole ? ' whole' : '')}>
       <div className="tpl-emoji">{t.emoji}</div>
       <div className="tpl-info">
-        <b>{t.name}</b>
-        <span>{t.desc}</span>
+        <b>{tr(t.name)}</b>
+        <span>{tr(t.desc)}</span>
       </div>
       <div className="tpl-actions">
         <button
@@ -28,19 +33,19 @@ function BuiltinCard({ t, canReplace }: { t: BuiltinTemplate; canReplace: boolea
             if (insertTemplate(t.create())) close();
           }}
         >
-          ➕ 放到场景
+          {tr('➕ 放到场景')}
         </button>
         {!t.whole && (
           <button
             type="button"
             className="mini-btn"
             disabled={!canReplace}
-            title={canReplace ? '用它替换选中的零件（位置和朝向不变）' : '先在场景里选中一个零件'}
+            title={canReplace ? tr('用它替换选中的零件（位置和朝向不变）') : tr('先在场景里选中一个零件')}
             onClick={() => {
               if (replaceSelectedWith(t.create())) close();
             }}
           >
-            🔁 替换选中
+            {tr('🔁 替换选中')}
           </button>
         )}
       </div>
@@ -72,13 +77,15 @@ function MyTemplates() {
           className="primary-btn"
           disabled={!selected}
           onClick={() => store.set({ showSaveTemplate: true })}
-          title={selected ? '' : '先在场景里选中物体（按住 Shift 可以多选）'}
+          title={selected ? '' : tr('先在场景里选中物体（按住 Shift 可以多选）')}
         >
-          💾 把选中的 {selected || ''} 个物体保存为模板
+          {tr('💾 把选中的')} {selected || ''} {tr('个物体保存为模板')}
         </button>
-        {!selected && <span className="hint">先关掉这个窗口，在场景里选中物体（Shift 多选）。</span>}
+        {!selected && <span className="hint">{tr('先关掉这个窗口，在场景里选中物体（Shift 多选）。')}</span>}
       </div>
-      {list.length === 0 && <div className="empty-tip">还没有自己的模板。把喜欢的组合保存下来，以后可以一键放进任何作品！</div>}
+      <AssetList key={version} folder="mytemplates" />
+      <h3 className="tpl-h">{tr('浏览器里的模板')}</h3>
+      {list.length === 0 && <div className="empty-tip">{tr('浏览器里还没有模板。')}</div>}
       <div className="tpl-list">
         {list.map((info) => (
           <div key={info.id} className="tpl-row">
@@ -90,7 +97,7 @@ function MyTemplates() {
                   autoFocus
                   value={renaming.name}
                   maxLength={30}
-                  aria-label="模板名称"
+                  aria-label={tr('模板名称')}
                   onChange={(e) => setRenaming({ id: info.id, name: e.target.value })}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -111,7 +118,7 @@ function MyTemplates() {
                 <b>{info.name}</b>
               )}
               <span>
-                {info.objectCount} 个零件 · {new Date(info.updatedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                {info.objectCount} {tr('个零件 ·')} {new Date(info.updatedAt).toLocaleString(getLanguage(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
               </span>
             </div>
             <div className="tpl-actions">
@@ -124,29 +131,36 @@ function MyTemplates() {
                   })
                 }
               >
-                ➕ 放到场景
+                {tr('➕ 放到场景')}
               </button>
-              <button type="button" className="mini-btn" title="放进场景修改，改好后点“更新模板”" onClick={() => safely(() => editMyTemplate(info.id))}>
-                ✏️ 编辑
+              <button type="button" className="mini-btn" title={tr('放进场景修改，改好后点“更新模板”')} onClick={() => safely(() => editMyTemplate(info.id))}>
+                {tr('✏️ 编辑')}
               </button>
+              <button className="mini-btn" onClick={async () => {
+                try {
+                  await saveAsset(loadTemplate(info.id));
+                  refresh();
+                  toast(tr('已复制到 mytemplates。'),'success');
+                } catch (e) { toast(errorText(e),'error'); }
+              }}>{tr('复制到文件夹')}</button>
               <button
                 type="button"
                 className="mini-btn"
                 disabled={selected !== 1}
-                title={selected === 1 ? '用它替换选中的零件' : '先在场景里选中一个零件'}
+                title={selected === 1 ? tr('用它替换选中的零件') : tr('先在场景里选中一个零件')}
                 onClick={() =>
                   safely(() => {
                     if (replaceSelectedWith(loadTemplate(info.id))) close();
                   })
                 }
               >
-                🔁 替换
+                {tr('🔁 替换')}
               </button>
-              <button type="button" className="mini-btn" onClick={() => safely(() => toast(`复制成“${duplicateTemplate(info.id).name}”`, 'success'))}>
-                📄 复制
+              <button type="button" className="mini-btn" onClick={() => safely(() => toast(tr('复制成“{0}”', duplicateTemplate(info.id).name), 'success'))}>
+                {tr('📄 复制')}
               </button>
               <button type="button" className="mini-btn" onClick={() => setRenaming({ id: info.id, name: info.name })}>
-                🏷️ 改名
+                {tr('🏷️ 改名')}
               </button>
               {confirmDelete === info.id ? (
                 <button
@@ -156,17 +170,17 @@ function MyTemplates() {
                     safely(() => {
                       deleteTemplate(info.id);
                       setConfirmDelete(null);
-                      toast(`删除了模板“${info.name}”`);
+                      toast(tr('删除了模板“{0}”', info.name));
                     })
                   }
                   onBlur={() => setConfirmDelete(null)}
                   autoFocus
                 >
-                  确定删除？
+                  {tr('确定删除？')}
                 </button>
               ) : (
                 <button type="button" className="mini-btn danger" onClick={() => setConfirmDelete(info.id)}>
-                  🗑️ 删除
+                  {tr('🗑️ 删除')}
                 </button>
               )}
             </div>
@@ -187,18 +201,18 @@ export function TemplateLibrary() {
   const parts = items.filter((t) => !t.whole);
 
   return (
-    <Modal title="📚 模板库" onClose={close}>
+    <Modal title={tr('📚 模板库')} onClose={close}>
       <div className="tpl-tabs" role="tablist">
         {TEMPLATE_CATEGORIES.map((c) => (
           <button key={c.id} type="button" role="tab" aria-selected={tab === c.id} className={'tpl-tab' + (tab === c.id ? ' active' : '')} onClick={() => setTab(c.id)}>
-            {c.emoji} {c.label}
+            {c.emoji} {tr(c.label)}
           </button>
         ))}
       </div>
       <div className="tpl-body">
         {tab === 'basic' && (
           <>
-            <h3 className="tpl-h">基础形状</h3>
+            <h3 className="tpl-h">{tr('基础形状')}</h3>
             <div className="tpl-shapes">
               {BASIC_SHAPES.map((k) => (
                 <button
@@ -210,17 +224,19 @@ export function TemplateLibrary() {
                   }}
                 >
                   <span className="shape-emoji">{KIND_EMOJI[k]}</span>
-                  <span>{KIND_LABELS[k]}</span>
+                  <span>{tr(KIND_LABELS[k])}</span>
                 </button>
               ))}
             </div>
+            <h3 className="tpl-h">{tr('更多立体形状')}</h3>
+            <SolidGrid onAdded={close} />
           </>
         )}
         {tab === 'mine' ? (
           <MyTemplates />
         ) : (
           <>
-            {wholes.length > 0 && <h3 className="tpl-h">{tab === 'basic' ? '简单的组合' : '完整模型'}</h3>}
+            {wholes.length > 0 && <h3 className="tpl-h">{tab === 'basic' ? tr('简单的组合') : tr('完整模型')}</h3>}
             <div className="tpl-grid">
               {wholes.map((t) => (
                 <BuiltinCard key={t.id} t={t} canReplace={canReplace} />
@@ -229,7 +245,7 @@ export function TemplateLibrary() {
             {parts.length > 0 && (
               <>
                 <h3 className="tpl-h">
-                  零件 <span className="hint">放到场景里自由拼装，或者选中一个零件后点“替换选中”</span>
+                  {tr('零件')} <span className="hint">{tr('放到场景里自由拼装，或者选中一个零件后点“替换选中”')}</span>
                 </h3>
                 <div className="tpl-grid">
                   {parts.map((t) => (
@@ -253,35 +269,65 @@ export function SaveTemplateDialog() {
   const first = objects.find((o) => o.id === selected[0]);
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('⭐');
+  const signals = useMemo(() => open ? raceSignals(objects, selected) : [], [open, objects, selected]);
+  const [includeSignals, setIncludeSignals] = useState(true);
+  const [disk,setDisk] = useState(true);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
   if (!open) return null;
   const cancel = () => {
     store.set({ showSaveTemplate: false });
     setName('');
+    setIncludeSignals(true);
+    setError('');
   };
-  const save = () => {
-    if (saveSelectionAsTemplate(name || (selected.length === 1 ? (first?.name ?? '') : ''), emoji)) cancel();
+  const save = async () => {
+    if (busy) return;
+    const extra = includeSignals ? signals.map((o) => o.id) : [];
+    const title = name.trim() || (selected.length === 1 && first?.name) || tr('我的模板');
+    if (!disk) {
+      if (saveSelectionAsTemplate(title, emoji, extra)) cancel();
+      return;
+    }
+    setBusy(true);
+    try {
+      flushPendingWorkspace();
+      const saved = await saveAsset(templateFromSelection(store.get().project.objects, [...selected,...extra], title, emoji));
+      toast(tr('已保存到 mytemplates/{0}', saved.name), 'success');
+      cancel();
+    } catch (e) { setError(errorText(e)); }
+    finally { setBusy(false); }
   };
   return (
-    <Modal title="💾 保存为模板" onClose={cancel}>
+    <Modal title={tr('💾 保存为模板')} onClose={() => { if (!busy) cancel(); }}>
       <div className="save-tpl">
         <p>
-          会保存选中的 <b>{selected.length}</b> 个物体（连同它们的零件）：形状、大小、颜色、材质、绘画、位置和组合关系都会保存下来。
-          {selected.length > 1 && ' 多个物体会自动组合成一个整体。'}
+          {tr('会保存选中的')} <b>{selected.length}</b> {tr('个物体，包含内部零件、外观、位置、组合关系和程序。')}
+          {selected.length > 1 && tr(' 多个物体会自动组合成一个整体。')}
         </p>
+        {signals.length > 0 && (
+          <p>
+            <label>
+              <input type="checkbox" checked={includeSignals} onChange={(e) => setIncludeSignals(e.target.checked)} />
+              {tr('一起保存「{0}」', signals.map((o) => o.name).join(getLanguage() === 'en' ? ', ' : '、'))}
+            </label>
+            <br />{tr('赛车需要它发送发车消息，放到新场景后才能自动起跑。')}
+          </p>
+        )}
         <label className="save-tpl-field">
-          模板名字
+          {tr('模板名字')}
           <input
             className="name-input"
             autoFocus
             maxLength={30}
-            placeholder={selected.length === 1 ? first?.name : '我的组合'}
+            placeholder={selected.length === 1 ? first?.name : tr('我的组合')}
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && save()}
           />
         </label>
         <div className="save-tpl-field">
-          图标
+          {tr('图标')}
           <div className="emoji-pick">
             {EMOJIS.map((e) => (
               <button key={e} type="button" className={'emoji-btn' + (e === emoji ? ' active' : '')} onClick={() => setEmoji(e)}>
@@ -290,12 +336,19 @@ export function SaveTemplateDialog() {
             ))}
           </div>
         </div>
+        <label className="save-tpl-field">{tr('保存位置')}
+          <select className="asset-select" value={disk ? 'disk' : 'browser'} onChange={e => { setDisk(e.target.value === 'disk'); setError(''); }}>
+            <option value="disk">{tr('项目文件夹 · mytemplates')}</option>
+            <option value="browser">{tr('当前浏览器')}</option>
+          </select>
+        </label>
+        {error && <div role="alert" className="error-text">{error}</div>}
         <div className="save-tpl-actions">
-          <button type="button" className="act-btn" onClick={cancel}>
-            取消
+          <button type="button" className="act-btn" disabled={busy} onClick={cancel}>
+            {tr('取消')}
           </button>
-          <button type="button" className="primary-btn" onClick={save} disabled={!selected.length}>
-            💾 保存
+          <button type="button" className="primary-btn" onClick={save} disabled={busy || !selected.length}>
+            {tr('💾 保存')}
           </button>
         </div>
       </div>

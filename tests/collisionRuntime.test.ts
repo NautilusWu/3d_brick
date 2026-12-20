@@ -66,6 +66,48 @@ describe('碰撞事件与条件', () => {
     vi.unstubAllGlobals();
   });
 
+  it('同一模板里的零件能感知对方，不会触发外层组合的自碰撞，重跑先恢复姿态', async () => {
+    let next: FrameRequestCallback;
+    vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => { next = fn; return 1; });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const touch = { type: 'event_touch' };
+    const outer = createObject('group', { script: { workspace: { blocks: { blocks: [touch] } } } });
+    const target = createObject('box', { parentId: outer.id });
+    const actor = createObject('box', { parentId: outer.id });
+    const whenTouching = { type: 'control_if', inputs: {
+      COND: { block: { type: 'sensing_touching', fields: { TARGET: target.id } } },
+      DO: { block: { type: 'looks_color', fields: { COLOR: '#123456' } } },
+    } };
+    actor.script = { workspace: { blocks: { blocks: [touch, { type: 'event_run', next: { block: whenTouching } }] } } };
+    const g = new THREE.Group();
+    const a = cube(), b = cube();
+    g.add(a, b);
+    a.position.set(...actor.position);
+    b.position.set(...target.position);
+    objectRegistry.set(outer.id, g);
+    objectRegistry.set(actor.id, a);
+    objectRegistry.set(target.id, b);
+    loadProject({ ...createEmptyProject(), objects: [actor, target, outer] });
+    const fire = vi.spyOn(runtime, 'fire');
+    const touches = () => fire.mock.calls.filter(([event]) => event === 'touch');
+    runProject();
+    await vi.waitFor(() => expect(runtime.overrides.get(actor.id)?.color).toBe('#123456'));
+    a.position.x = 10;
+    a.visible = false;
+    next!(0);
+    restartProject();
+    expect(a.visible).toBe(true);
+    expect(a.position.toArray()).toEqual(actor.position);
+    await vi.waitFor(() => expect(runtime.overrides.get(actor.id)?.color).toBe('#123456'));
+    expect(touches()).toHaveLength(0);
+    g.visible = false;
+    next!(0);
+    g.visible = true;
+    next!(0);
+    next!(0);
+    expect(touches()).toEqual([['touch', actor.id]]);
+  });
+
   it('初始接触只供查询，重新接触触发一次，重置或停止时清除查询和检测任务', () => {
     const frames = new Map<number, FrameRequestCallback>();
     let index = 0;
@@ -93,6 +135,7 @@ describe('碰撞事件与条件', () => {
       runtime.evalExpr({ k: 'touching', target }, { ownerId: actor.id, gen: 0, vars: new Map() });
 
     runProject();
+    expect(sense(target.id)).toBe(1);
     tick();
     expect(touches()).toHaveLength(0);
     expect(sense()).toBe(1);
@@ -107,7 +150,7 @@ describe('碰撞事件与条件', () => {
     expect(touches()).toEqual([['touch', actor.id]]);
     restartProject();
     expect(frames.size).toBe(1);
-    expect(sense()).toBe(0);
+    expect(sense()).toBe(1);
     tick();
     expect(sense(target.id)).toBe(1);
     expect(touches()).toHaveLength(1);

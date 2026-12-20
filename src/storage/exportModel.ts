@@ -1,3 +1,4 @@
+import { tr } from '../i18n/language';
 import * as THREE from 'three';
 import type { Project } from '../types/scene';
 import { objectRegistry } from '../scene/registry';
@@ -24,7 +25,7 @@ function lineToTube(points: [number, number, number][], color: string): THREE.Me
     new THREE.TubeGeometry(curve, segments, EXPORT_LINE_RADIUS, 8, closed),
     new THREE.MeshStandardMaterial({ color }),
   );
-  mesh.name = '曲线';
+  mesh.name = tr('曲线');
   return mesh;
 }
 
@@ -35,30 +36,50 @@ export function buildExportRoot(project: Project): { root: THREE.Group; count: n
   const root = new THREE.Group();
   root.name = project.meta.name || 'ShapeCraft';
   let count = 0;
+  const groups = new Map<string, THREE.Object3D>();
+  const colors = new Map<string, THREE.MeshStandardMaterial>();
+  // 跳过显示用的实例网格，随后把完整精度的单件放回原来的组合。
+  function copyNode(src: THREE.Object3D): THREE.Object3D {
+    const clone = src.clone(false);
+    if (src.userData.objectId) groups.set(src.userData.objectId, clone);
+    if (src instanceof THREE.Mesh) {
+      if (src.userData.instanceColor) {
+        const color = src.userData.instanceColor;
+        const key = src.material.uuid + color;
+        if (!colors.has(key)) {
+          const mat = src.material.clone();
+          mat.color.set(color);
+          colors.set(key, mat);
+        }
+        (clone as THREE.Mesh).material = colors.get(key)!;
+      }
+      count++;
+    }
+    if (src.userData.exportLine) {
+      const { points, color } = src.userData.exportLine;
+      const tube = lineToTube(points, color);
+      if (tube) {
+        clone.add(tube);
+        count++;
+      }
+    }
+    for (const child of src.children) {
+      if (child.visible && !child.userData.noExport) clone.add(copyNode(child));
+    }
+    return clone;
+  }
   for (const o of project.objects) {
     if (o.parentId || !o.visible) continue;
     const src = objectRegistry.get(o.id);
-    if (!src) continue;
-    const clone = src.clone(true);
-    const remove: THREE.Object3D[] = [];
-    clone.traverse((c) => {
-      if (c !== clone && (c.userData.noExport || !c.visible)) remove.push(c);
-    });
-    remove.forEach((c) => c.parent?.remove(c));
-    const lines: THREE.Object3D[] = [];
-    clone.traverse((c) => {
-      if (c.userData.exportLine) lines.push(c);
-    });
-    for (const holder of lines) {
-      const { points, color } = holder.userData.exportLine as { points: [number, number, number][]; color: string };
-      const tube = lineToTube(points, color);
-      if (tube) holder.add(tube);
-    }
+    if (!src || !src.visible) continue;
+    const clone = copyNode(src);
     clone.name = o.name;
     root.add(clone);
-    clone.traverse((c) => {
-      if ((c as THREE.Mesh).isMesh) count++;
-    });
+  }
+  for (const o of project.objects) {
+    if (!o.parentId || !o.visible) continue;
+    const src = objectRegistry.get(o.id);
+    if (src?.userData.instanceColor) groups.get(o.parentId)?.add(copyNode(src));
   }
   root.updateMatrixWorld(true);
   return { root, count };
@@ -75,12 +96,12 @@ function download(data: BlobPart, filename: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-const safeName = (p: Project) => (p.meta.name || '我的作品').replace(/[\\/:*?"<>|]/g, '_');
+const safeName = (p: Project) => (p.meta.name || tr('我的作品')).replace(/[\\/:*?"<>|]/g, '_');
 
 /** 导出 GLB。返回导出的网格数量 */
 export async function exportGLB(project: Project): Promise<number> {
   const { root, count } = buildExportRoot(project);
-  if (!count) throw new Error('场景里没有可以导出的立体物体');
+  if (!count) throw new Error(tr('场景里没有可以导出的立体物体'));
   const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
   const result = await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true });
   download(result as ArrayBuffer, `${safeName(project)}.glb`, 'model/gltf-binary');
@@ -90,7 +111,7 @@ export async function exportGLB(project: Project): Promise<number> {
 /** 导出 STL（二进制）。返回导出的网格数量 */
 export async function exportSTL(project: Project): Promise<number> {
   const { root, count } = buildExportRoot(project);
-  if (!count) throw new Error('场景里没有可以导出的立体物体');
+  if (!count) throw new Error(tr('场景里没有可以导出的立体物体'));
   // 3D 打印软件通常 Z 轴朝上、单位是毫米
   const wrapper = new THREE.Group();
   wrapper.rotation.x = Math.PI / 2;

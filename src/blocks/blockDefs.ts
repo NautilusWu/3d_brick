@@ -1,5 +1,7 @@
+import { tr, getLanguage } from '../i18n/language';
 import * as Blockly from 'blockly/core';
 import 'blockly/blocks';
+import * as English from 'blockly/msg/en';
 import * as ZhHans from 'blockly/msg/zh-hans';
 import { EXPRESSIONS } from '../texture/stickers';
 import { ANY_CHARACTER, EXPRESSION_ORIGINAL, KEY_OPTIONS, LIMITS } from '../runtime/program';
@@ -7,7 +9,7 @@ import { BACKDROPS } from '../scene/stage';
 import { SOUNDS } from '../runtime/sound';
 
 /**
- * 自定义积木（儿童友好的中文积木）。
+ * 自定义积木（中英文显示共用同一套指令和字段）。
  * 注意：这里只“定义积木外观”，不注册任何代码生成器 ——
  * 积木会被 compiler.ts 转换为结构化指令，由受控执行器运行。
  */
@@ -37,6 +39,20 @@ export const BLOCK_COLOR_OPTIONS: [string, string][] = [
   ['⚫ 黑色', '#343a40'],
 ];
 
+/** 作品里的自定义颜色可能不在预设中。只添加到当前积木，避免编辑时被换成默认红色。 */
+class ColorDropdown extends Blockly.FieldDropdown {
+  constructor() {
+    super(BLOCK_COLOR_OPTIONS.map(([label, value]) => [tr(label), value]));
+  }
+
+  override loadState(state: unknown) {
+    if (typeof state === 'string' && /^#[0-9a-f]{6}$/i.test(state) && !this.getOptions().some(([, value]) => value === state)) {
+      this.getOptions().push([`🎨 ${state}`, state]);
+    }
+    super.loadState(state);
+  }
+}
+
 /** 外部提供：当前角色可用的自定义表情（由编程面板设置） */
 let customExpressionProvider: () => { id: string; name: string }[] = () => [];
 export function setCustomExpressionProvider(fn: () => { id: string; name: string }[]) {
@@ -44,8 +60,8 @@ export function setCustomExpressionProvider(fn: () => { id: string; name: string
 }
 
 function expressionOptions(): [string, string][] {
-  const opts: [string, string][] = [['🙂 原来的样子', EXPRESSION_ORIGINAL]];
-  for (const e of EXPRESSIONS) opts.push([`${e.emoji} ${e.label}`, `preset:${e.id}`]);
+  const opts: [string, string][] = [[tr('🙂 原来的样子'), EXPRESSION_ORIGINAL]];
+  for (const e of EXPRESSIONS) opts.push([`${e.emoji} ${tr(e.label)}`, `preset:${e.id}`]);
   for (const c of customExpressionProvider()) opts.push([`⭐ ${c.name}`, `custom:${c.id}`]);
   return opts;
 }
@@ -63,141 +79,141 @@ export function setRouteProvider(fn: () => [string, string][]) {
 
 function characterOptions(withAny: boolean): () => [string, string][] {
   return () => {
-    const opts: [string, string][] = withAny ? [['任何角色', ANY_CHARACTER]] : [];
-    for (const c of characterProvider()) opts.push([c.name || '角色', c.id]);
-    if (!opts.length) opts.push(['（没有其他角色）', '_none']);
+    const opts: [string, string][] = withAny ? [[tr('任何角色'), ANY_CHARACTER]] : [];
+    for (const c of characterProvider()) opts.push([c.name || tr('角色'), c.id]);
+    if (!opts.length) opts.push([tr('（没有其他角色）'), '_none']);
     return opts;
   };
 }
 
-let registered = false;
+let registered: ReturnType<typeof getLanguage> | undefined;
 
 export function registerBlocks() {
-  if (registered) return;
-  registered = true;
-  Blockly.setLocale(ZhHans as unknown as { [key: string]: string });
+  const language = getLanguage();
+  if (registered === language) return;
+  Blockly.setLocale((language === 'en' ? English : ZhHans) as unknown as Record<string, string>);
 
-  Blockly.common.defineBlocksWithJsonArray([
+  const definitions = Blockly.common.createBlockDefinitionsFromJsonArray([
     {
       type: 'event_run',
-      message0: '当 ▶ 运行 被点击',
+      message0: tr('当 ▶ 运行 被点击'),
       nextStatement: null,
       style: 'event_blocks',
-      tooltip: '点击顶部的“运行”按钮时，开始执行下面的积木',
+      tooltip: tr('点击顶部的“运行”按钮时，开始执行下面的积木'),
     },
     {
       type: 'event_click',
-      message0: '当 角色被点击 👆',
+      message0: tr('当 角色被点击 👆'),
       nextStatement: null,
       style: 'event_blocks',
-      tooltip: '试玩时点击这个角色，就执行下面的积木',
+      tooltip: tr('试玩时点击这个角色，就执行下面的积木'),
     },
     {
       type: 'event_key',
-      message0: '当按下 %1 键 ⌨️',
-      args0: [{ type: 'field_dropdown', name: 'KEY', options: KEY_OPTIONS }],
+      message0: tr('当按下 %1 键 ⌨️'),
+      args0: [{ type: 'field_dropdown', name: 'KEY', options: KEY_OPTIONS.map(([key, value]) => [tr(key), value]) }],
       nextStatement: null,
       style: 'event_blocks',
-      tooltip: '试玩时按下这个键，就执行下面的积木（按住会一直触发）',
+      tooltip: tr('试玩时按下这个键，就执行下面的积木（按住会一直触发）'),
     },
     {
       type: 'event_message',
-      message0: '当收到消息 📨 %1',
-      args0: [textField('MSG', '开始')],
+      message0: tr('当收到消息 📨 %1'),
+      args0: [textField('MSG', tr('开始'))],
       nextStatement: null,
       style: 'event_blocks',
-      tooltip: '任何角色“广播消息”时，名字一样就会执行下面的积木',
+      tooltip: tr('任何角色“广播消息”时，名字一样就会执行下面的积木'),
     },
     {
       type: 'event_touch',
-      message0: '当碰到其他角色 💥',
+      message0: tr('当碰到其他角色 💥'),
       nextStatement: null,
       style: 'event_blocks',
-      tooltip: '这个角色和别的角色撞到一起的那一刻执行',
+      tooltip: tr('这个角色和别的角色撞到一起的那一刻执行'),
     },
     {
       type: 'event_broadcast',
-      message0: '广播消息 📣 %1',
-      args0: [textField('MSG', '开始')],
+      message0: tr('广播消息 📣 %1'),
+      args0: [textField('MSG', tr('开始'))],
       previousStatement: null,
       nextStatement: null,
       style: 'event_blocks',
-      tooltip: '给所有角色发一个消息，收到这个消息的积木会开始执行',
+      tooltip: tr('给所有角色发一个消息，收到这个消息的积木会开始执行'),
     },
     {
       type: 'looks_say',
-      message0: '说 💬 %1',
-      args0: [textField('TEXT', '你好！')],
+      message0: tr('说 💬 %1'),
+      args0: [textField('TEXT', tr('你好！'))],
       previousStatement: null,
       nextStatement: null,
       style: 'looks_blocks',
-      tooltip: `在角色头顶显示说话气泡（最多 ${LIMITS.maxText} 个字）。说空白可以收起气泡`,
+      tooltip: tr('在角色头顶显示说话气泡（最多 {0} 个字）。说空白可以收起气泡', LIMITS.maxText),
     },
     {
       type: 'looks_say_for',
-      message0: '说 💬 %1 持续 %2 秒',
-      args0: [textField('TEXT', '你好！'), { type: 'input_value', name: 'SECS', check: 'Number' }],
+      message0: tr('说 💬 %1 持续 %2 秒'),
+      args0: [textField('TEXT', tr('你好！')), { type: 'input_value', name: 'SECS', check: 'Number' }],
       previousStatement: null,
       nextStatement: null,
       style: 'looks_blocks',
     },
     {
       type: 'sound_play',
-      message0: '播放声音 %1',
-      args0: [{ type: 'field_dropdown', name: 'SOUND', options: SOUNDS.map((x) => [x.label, x.id]) }],
+      message0: tr('播放声音 %1'),
+      args0: [{ type: 'field_dropdown', name: 'SOUND', options: SOUNDS.map((x) => [tr(x.label), x.id]) }],
       previousStatement: null,
       nextStatement: null,
       style: 'sound_blocks',
     },
     {
       type: 'sensing_key',
-      message0: '按下 %1 键？',
-      args0: [{ type: 'field_dropdown', name: 'KEY', options: KEY_OPTIONS }],
+      message0: tr('按下 %1 键？'),
+      args0: [{ type: 'field_dropdown', name: 'KEY', options: KEY_OPTIONS.map(([key, value]) => [tr(key), value]) }],
       output: 'Boolean',
       style: 'sensing_blocks',
     },
     {
       type: 'sensing_timer',
-      message0: '⏱️ 计时器',
+      message0: tr('⏱️ 计时器'),
       output: 'Number',
       style: 'sensing_blocks',
-      tooltip: '从点击运行（或计时器归零）开始过了多少秒',
+      tooltip: tr('从点击运行（或计时器归零）开始过了多少秒'),
     },
     {
       type: 'sensing_reset_timer',
-      message0: '⏱️ 计时器归零',
+      message0: tr('⏱️ 计时器归零'),
       previousStatement: null,
       nextStatement: null,
       style: 'sensing_blocks',
     },
     {
       type: 'looks_backdrop',
-      message0: '把舞台换成 %1',
-      args0: [{ type: 'field_dropdown', name: 'BACKDROP', options: BACKDROPS.map((b) => [`${b.emoji} ${b.label}`, b.id]) }],
+      message0: tr('把舞台换成 %1'),
+      args0: [{ type: 'field_dropdown', name: 'BACKDROP', options: BACKDROPS.map((b) => [`${b.emoji} ${tr(b.label)}`, b.id]) }],
       previousStatement: null,
       nextStatement: null,
       style: 'looks_blocks',
-      tooltip: '换一个舞台背景（点“重置”会变回原来的背景）',
+      tooltip: tr('换一个舞台背景（点“重置”会变回原来的背景）'),
     },
     {
       type: 'control_stop',
-      message0: '停止全部 ⛔',
+      message0: tr('停止全部 ⛔'),
       previousStatement: null,
       style: 'control_blocks',
-      tooltip: '停止所有角色的程序',
+      tooltip: tr('停止所有角色的程序'),
     },
     {
       type: 'motion_forward',
-      message0: '向前移动 %1 步',
+      message0: tr('向前移动 %1 步'),
       args0: [{ type: 'input_value', name: 'STEPS', check: 'Number' }],
       previousStatement: null,
       nextStatement: null,
       style: 'motion_blocks',
-      tooltip: '朝着角色正面（脸）的方向移动',
+      tooltip: tr('朝着角色正面（脸）的方向移动'),
     },
     {
       type: 'motion_arc',
-      message0: '沿圆弧行驶 半径 %1 格，转弯 %2 度，速度 %3 格/秒',
+      message0: tr('沿圆弧行驶 半径 %1 格，转弯 %2 度，速度 %3 格/秒'),
       args0: [
         { type: 'input_value', name: 'RADIUS', check: 'Number' },
         { type: 'input_value', name: 'ANGLE', check: 'Number' },
@@ -206,16 +222,16 @@ export function registerBlocks() {
       previousStatement: null,
       nextStatement: null,
       style: 'motion_blocks',
-      tooltip: '边行驶边转弯，360 度刚好一圈。正数向右转，负数向左转。',
+      tooltip: tr('边行驶边转弯，360 度刚好一圈。正数向右转，负数向左转。'),
     },
     {
       type: 'motion_tumble',
-      message0: '向前翻滚 %1 格，转 %2 度',
+      message0: tr('向前翻滚 %1 格，转 %2 度'),
       args0: [
         { type: 'input_value', name: 'STEPS', check: 'Number' },
         { type: 'input_value', name: 'DEG', check: 'Number' },
       ],
-      message1: '跃起 %1 格，落点比起点低 %2 格',
+      message1: tr('跃起 %1 格，落点比起点低 %2 格'),
       args1: [
         { type: 'input_value', name: 'HEIGHT', check: 'Number' },
         { type: 'input_value', name: 'DROP', check: 'Number' },
@@ -223,78 +239,69 @@ export function registerBlocks() {
       previousStatement: null,
       nextStatement: null,
       style: 'motion_blocks',
-      tooltip: '边移动边翻滚。跃起和落差设为 0，就会在原地面的高度上滚动。',
+      tooltip: tr('边移动边翻滚。跃起和落差设为 0，就会在原地面的高度上滚动。'),
     },
     {
       type: 'motion_up',
-      message0: '向上移动 %1 步',
+      message0: tr('向上移动 %1 步'),
       args0: [{ type: 'input_value', name: 'DIST', check: 'Number' }],
       previousStatement: null,
       nextStatement: null,
       style: 'motion_blocks',
-      tooltip: '往上（负数往下）移动',
+      tooltip: tr('往上（负数往下）移动'),
     },
     {
       type: 'motion_turn',
-      message0: '旋转 ↻ %1 度',
+      message0: tr('旋转 ↻ %1 度'),
       args0: [{ type: 'input_value', name: 'DEG', check: 'Number' }],
       previousStatement: null,
       nextStatement: null,
       style: 'motion_blocks',
-      tooltip: '原地转圈，90 度是四分之一圈',
+      tooltip: tr('原地转圈，90 度是四分之一圈'),
     },
     {
       type: 'motion_jump',
-      message0: '跳一跳 🦘 高度 %1',
+      message0: tr('跳一跳 🦘 高度 %1'),
       args0: [{ type: 'input_value', name: 'HEIGHT', check: 'Number' }],
       previousStatement: null,
       nextStatement: null,
       style: 'motion_blocks',
-      tooltip: '蹲下、起跳、落地！',
+      tooltip: tr('蹲下、起跳、落地！'),
     },
     {
       type: 'motion_home',
-      message0: '回到起点 🏠',
+      message0: tr('回到起点 🏠'),
       previousStatement: null,
       nextStatement: null,
       style: 'motion_blocks',
-      tooltip: '回到运行前的位置和方向',
-    },
-    {
-      type: 'looks_color',
-      message0: '变成 %1',
-      args0: [{ type: 'field_dropdown', name: 'COLOR', options: BLOCK_COLOR_OPTIONS }],
-      previousStatement: null,
-      nextStatement: null,
-      style: 'looks_blocks',
-      tooltip: '改变角色的颜色',
+      tooltip: tr('回到运行前的位置和方向'),
     },
     {
       type: 'looks_show',
-      message0: '显示 👀',
+      message0: tr('显示 👀'),
       previousStatement: null,
       nextStatement: null,
       style: 'looks_blocks',
     },
     {
       type: 'looks_hide',
-      message0: '隐藏 🫥',
+      message0: tr('隐藏 🫥'),
       previousStatement: null,
       nextStatement: null,
       style: 'looks_blocks',
     },
     {
       type: 'looks_size',
-      message0: '大小变为 %1 %%',
+      message0: tr('大小变为 %1 %%'),
       args0: [{ type: 'input_value', name: 'SIZE', check: 'Number' }],
       previousStatement: null,
       nextStatement: null,
       style: 'looks_blocks',
-      tooltip: '100 是原来的大小，200 是两倍大',
+      tooltip: tr('100 是原来的大小，200 是两倍大'),
     },
     {
       type: 'control_wait',
-      message0: '等待 %1 秒',
+      message0: tr('等待 %1 秒'),
       args0: [{ type: 'input_value', name: 'SECS', check: 'Number' }],
       previousStatement: null,
       nextStatement: null,
@@ -302,27 +309,27 @@ export function registerBlocks() {
     },
     {
       type: 'control_repeat',
-      message0: '重复 %1 次',
+      message0: tr('重复 %1 次'),
       args0: [{ type: 'input_value', name: 'TIMES', check: 'Number' }],
       message1: '%1',
       args1: [{ type: 'input_statement', name: 'DO' }],
       previousStatement: null,
       nextStatement: null,
       style: 'control_blocks',
-      tooltip: '最多重复 100 次',
+      tooltip: tr('最多重复 100 次'),
     },
     {
       type: 'control_forever',
-      message0: '一直重复',
+      message0: tr('一直重复'),
       message1: '%1',
       args1: [{ type: 'input_statement', name: 'DO' }],
       previousStatement: null,
       style: 'control_blocks',
-      tooltip: '一直做下去，直到点“停止”',
+      tooltip: tr('一直做下去，直到点“停止”'),
     },
     {
       type: 'control_if',
-      message0: '如果 %1 那么',
+      message0: tr('如果 %1 那么'),
       args0: [{ type: 'input_value', name: 'COND', check: 'Boolean' }],
       message1: '%1',
       args1: [{ type: 'input_statement', name: 'DO' }],
@@ -332,11 +339,11 @@ export function registerBlocks() {
     },
     {
       type: 'control_if_else',
-      message0: '如果 %1 那么',
+      message0: tr('如果 %1 那么'),
       args0: [{ type: 'input_value', name: 'COND', check: 'Boolean' }],
       message1: '%1',
       args1: [{ type: 'input_statement', name: 'DO' }],
-      message2: '否则',
+      message2: tr('否则'),
       message3: '%1',
       args3: [{ type: 'input_statement', name: 'ELSE' }],
       previousStatement: null,
@@ -344,46 +351,58 @@ export function registerBlocks() {
       style: 'control_blocks',
     },
   ]);
+  Object.assign(Blockly.Blocks, definitions);
+  registered = language;
+
+  Blockly.Blocks['looks_color'] = {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField(tr('变成')).appendField(new ColorDropdown(), 'COLOR');
+      this.setPreviousStatement(true);
+      this.setNextStatement(true);
+      this.setStyle('looks_blocks');
+      this.setTooltip(tr('改变角色的颜色'));
+    },
+  };
 
   // 角色下拉菜单需要动态选项（场景里的其他角色）
   Blockly.Blocks['motion_drive_lap'] = {
     init(this: Blockly.Block) {
-      this.appendDummyInput().appendField('沿路线').appendField(new Blockly.FieldDropdown(() => {
+      this.appendDummyInput().appendField(tr('沿路线')).appendField(new Blockly.FieldDropdown(() => {
         const routes = routeProvider();
-        return routes.length ? routes : [['（没有闭合折线）', '_none']];
-      }), 'ROUTE').appendField('开一圈');
-      this.appendValueInput('START').setCheck('Number').appendField('从百分之');
-      this.appendValueInput('SPEED').setCheck('Number').appendField('开始，最高速度');
-      this.appendValueInput('OFFSET').setCheck('Number').appendField('格/秒，横向偏移');
-      this.appendDummyInput().appendField('格');
-      this.appendDummyInput().appendField('跟随坡度').appendField(new Blockly.FieldCheckbox(false), 'TERRAIN');
+        return routes.length ? routes : [[tr('（没有闭合折线）'), '_none']];
+      }), 'ROUTE').appendField(tr('开一圈'));
+      this.appendValueInput('START').setCheck('Number').appendField(tr('从百分之'));
+      this.appendValueInput('SPEED').setCheck('Number').appendField(tr('开始，最高速度'));
+      this.appendValueInput('OFFSET').setCheck('Number').appendField(tr('格/秒，横向偏移'));
+      this.appendDummyInput().appendField(tr('格'));
+      this.appendDummyInput().appendField(tr('跟随坡度')).appendField(new Blockly.FieldCheckbox(false), 'TERRAIN');
       this.setInputsInline(true);
       this.setPreviousStatement(true);
       this.setNextStatement(true);
       this.setStyle('motion_blocks');
-      this.setTooltip('沿闭合折线开一圈，进弯减速。勾选「跟随坡度」时，车身沿路线起伏；横向偏移正数靠右。');
+      this.setTooltip(tr('沿闭合折线开一圈，进弯减速。勾选「跟随坡度」时，车身沿路线起伏；横向偏移正数靠右。'));
     },
   };
   Blockly.Blocks['sensing_touching'] = {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField('碰到')
+        .appendField(tr('碰到'))
         .appendField(new Blockly.FieldDropdown(characterOptions(true)), 'TARGET')
-        .appendField('？');
+        .appendField(tr('？'));
       this.setOutput(true, 'Boolean');
       this.setStyle('sensing_blocks');
-      this.setTooltip('这个角色有没有碰到别的角色');
+      this.setTooltip(tr('这个角色有没有碰到别的角色'));
     },
   };
   Blockly.Blocks['sensing_distance'] = {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField('到')
+        .appendField(getLanguage() === 'en' ? 'Distance to' : tr('到'))
         .appendField(new Blockly.FieldDropdown(characterOptions(false)), 'TARGET')
-        .appendField('的距离');
+        .appendField(tr('的距离'));
       this.setOutput(true, 'Number');
       this.setStyle('sensing_blocks');
-      this.setTooltip('两个角色中心之间的距离（格）');
+      this.setTooltip(tr('两个角色中心之间的距离（格）'));
     },
   };
 
@@ -391,13 +410,13 @@ export function registerBlocks() {
   Blockly.Blocks['looks_expression'] = {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField('换成')
+        .appendField(tr('换成'))
         .appendField(new Blockly.FieldDropdown(expressionOptions), 'EXPR')
-        .appendField('表情');
+        .appendField(tr('表情'));
       this.setPreviousStatement(true);
       this.setNextStatement(true);
       this.setStyle('looks_blocks');
-      this.setTooltip('切换角色脸上的表情（会显示在方块的正面）');
+      this.setTooltip(tr('切换角色脸上的表情（会显示在方块的正面）'));
     },
   };
 }
@@ -441,7 +460,7 @@ export const shapecraftTheme = () =>
 
 const num = (n: number) => ({ shadow: { type: 'math_number', fields: { NUM: n } } });
 
-export const TOOLBOX = {
+const TOOLBOX = {
   kind: 'categoryToolbox',
   contents: [
     {
@@ -540,3 +559,7 @@ export const TOOLBOX = {
     },
   ],
 };
+
+export function localizedToolbox() {
+  return { ...TOOLBOX, contents: TOOLBOX.contents.map(item => ({ ...item, name: tr(item.name) })) };
+}

@@ -1,3 +1,4 @@
+import { tr } from '../i18n/language';
 import type { SceneObject, Vec3 } from '../types/scene';
 import { commit, getState, topLevelSelection, toast } from './store';
 import { descendantIds } from './factory';
@@ -111,7 +112,7 @@ export function moveSelectedToOrigin() {
   const tops = topLevelSelection(s.project.objects, s.selectedIds);
   if (!tops.length) return;
   patchObjects(new Set(tops), (o, objects) => ({ position: localPositionFromWorld(objects, o.id, [0, 0, 0]) }));
-  toast('移到了世界原点 (0, 0, 0)');
+  toast(tr('移到了世界原点 (0, 0, 0)'));
 }
 
 /** 位置对齐到最近的网格点（按世界坐标对齐） */
@@ -124,7 +125,7 @@ export function snapSelectedToGrid() {
     const w = worldTransformOf(objects, o.id).position;
     return { position: localPositionFromWorld(objects, o.id, w.map((v) => snapValue(v, size)) as Vec3) };
   });
-  toast(`对齐到了 ${size} 格的网格`);
+  toast(tr('对齐到了 {0} 格的网格', size));
 }
 
 export function resetRotation(id: string) {

@@ -1,3 +1,5 @@
+import { tr } from '../i18n/language';
+import { SOLIDS, solidParams } from '../geometry/profiles';
 import { CURVE_PRESETS } from '../geometry/curves';
 import { bottomOffset } from '../geometry/buildGeometry';
 import type {
@@ -10,7 +12,7 @@ import type {
 } from '../types/scene';
 import { isPaintable, PROJECT_VERSION } from '../types/scene';
 
-export const MAX_OBJECTS = 2000;
+export const MAX_OBJECTS = 20_000;
 
 let counter = 0;
 export function uid(prefix = 'obj'): string {
@@ -19,6 +21,8 @@ export function uid(prefix = 'obj'): string {
 }
 
 export const KIND_LABELS: Record<ObjectKind, string> = {
+  mesh: '曲面网格',
+  solid: '立体形状', extrude: '拉伸形状',
   box: '方块',
   sphere: '球',
   cylinder: '圆柱',
@@ -30,6 +34,8 @@ export const KIND_LABELS: Record<ObjectKind, string> = {
 };
 
 export const KIND_EMOJI: Record<ObjectKind, string> = {
+  mesh: '💠',
+  solid: '🔷', extrude: '✏️',
   box: '🧊',
   sphere: '⚽',
   cylinder: '🥫',
@@ -57,6 +63,9 @@ export const PALETTE = [
 
 export function defaultParams(kind: ObjectKind, presetId = 'helix'): GeometryParams {
   switch (kind) {
+    case 'mesh': return { kind, vertices: [-.5,0,0,.5,0,0,0,1,0], triangles: [0,1,2], crease: 35 };
+    case 'solid': return solidParams('rounded');
+    case 'extrude': return { kind, points: [[-1,0],[0,1],[1,0],[0,-1]], depth: 1, round: 0 };
     case 'box':
       return { kind, width: 1, height: 1, depth: 1 };
     case 'sphere':
@@ -107,7 +116,7 @@ export function createObject(
   const position: Vec3 = opts.position ?? [0, Math.round(y * 1000) / 1000, 0];
   return {
     id: uid(kind),
-    name: opts.name ?? KIND_LABELS[kind],
+    name: opts.name ?? tr(params.kind === 'solid' ? SOLIDS[params.type][0] : KIND_LABELS[kind]),
     kind,
     params,
     position,
@@ -123,7 +132,7 @@ export function createObject(
   };
 }
 
-export function createEmptyProject(name = '我的作品'): Project {
+export function createEmptyProject(name = tr('我的作品')): Project {
   const now = Date.now();
   return {
     version: PROJECT_VERSION,
@@ -143,6 +152,21 @@ export function indexChildren(objects: SceneObject[]) {
     else children.set(obj.parentId, [obj]);
   }
   return children;
+}
+
+/** 建造和编程共用同一份按层级排列的列表。 */
+export function objectTreeRows(objects: SceneObject[]) {
+  const children = indexChildren(objects);
+  const result: { obj: SceneObject; depth: number }[] = [];
+  const stack = (children.get(null) ?? []).map(obj => ({ obj, depth: 0 })).reverse();
+  while (stack.length) {
+    const row = stack.pop()!;
+    result.push(row);
+    const kids = children.get(row.obj.id);
+    if (!kids) continue;
+    for (let i = kids.length - 1; i >= 0; i--) stack.push({ obj: kids[i], depth: row.depth + 1 });
+  }
+  return result;
 }
 
 export function childrenOf(objects: SceneObject[], parentId: string | null): SceneObject[] {

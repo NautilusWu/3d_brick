@@ -1,3 +1,5 @@
+import { tr } from '../i18n/language';
+import { useLanguage } from '../i18n/useLanguage';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -48,6 +50,7 @@ const TICKS = [-10, -5, 5, 10];
 
 /** 世界坐标轴：X 红、Y 绿、Z 蓝；正方向实线带箭头，负方向虚线 */
 export function WorldAxes() {
+  const language = useLanguage();
   const labels = useMemo(() => {
     const list: THREE.Sprite[] = [];
     const put = (s: THREE.Sprite, p: [number, number, number]) => {
@@ -58,7 +61,7 @@ export function WorldAxes() {
     put(makeLabel('Y', '#fff', AXIS_COLORS.y), [0, AXIS_LENGTH * 0.5 + 0.6, 0]);
     list[list.length - 1].userData.yAxis = true;
     put(makeLabel('Z', '#fff', AXIS_COLORS.z), [0, 0.25, AXIS_LENGTH + 0.6]);
-    put(makeLabel('原点 (0, 0, 0)', '#2b3350'), [0, -0.3, 0]);
+    put(makeLabel(tr('原点 (0, 0, 0)'), '#2b3350'), [0, -0.3, 0]);
     list[list.length - 1].userData.yAxis = true; // 从上往下看时会垫在原点的物体下面，显得发白
     for (const t of TICKS) {
       put(makeLabel(String(t), AXIS_COLORS.x), [t, 0.22, 0]);
@@ -69,7 +72,7 @@ export function WorldAxes() {
       list[list.length - 1].userData.yAxis = true;
     }
     return list;
-  }, []);
+  }, [language]);
 
   // 从正上方往下看时，Y 轴和原点的文字会正好挡在原点附近的物体上：这时把它们藏起来
   const camDir = useMemo(() => new THREE.Vector3(), []);
@@ -167,7 +170,7 @@ export function KeyboardCamera() {
     const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'PageUp', 'PageDown', 'Shift'];
     const down = (e: KeyboardEvent) => {
       const s = getState();
-      if (typingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey || s.showTemplates || s.showSaveTemplate || s.showOpen || s.showExamples) return;
+      if (typingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey || s.shapeDialog || s.showTemplates || s.showSaveTemplate || s.showOpen || s.showExamples) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (!keys.includes(k)) return;
       if (k !== 'Shift') e.preventDefault();

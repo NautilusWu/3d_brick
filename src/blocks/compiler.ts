@@ -1,3 +1,4 @@
+import { tr } from '../i18n/language';
 import type { Expr, Handler, Program, Stmt } from '../runtime/program';
 import { ANY_CHARACTER, LIMITS } from '../runtime/program';
 
@@ -31,7 +32,7 @@ class CompileContext {
 
   tick() {
     if (++this.count > LIMITS.maxBlocks) {
-      throw new Error(`积木太多啦（最多 ${LIMITS.maxBlocks} 块）`);
+      throw new Error(tr('积木太多啦（最多 {0} 块）', LIMITS.maxBlocks));
     }
   }
 
@@ -107,7 +108,7 @@ function compileExpr(b: BlockJson | undefined, ctx: CompileContext, fallback: nu
     case 'math_random_int':
       return { k: 'random', a: compileExpr(inputBlock(b, 'FROM'), ctx, 1), b: compileExpr(inputBlock(b, 'TO'), ctx, 10) };
     default:
-      ctx.warnings.push(`不认识的积木 “${b.type}”，已忽略`);
+      ctx.warnings.push(tr('不认识的积木 “{0}”，已忽略', b.type));
       return { k: 'num', v: 0 };
   }
 }
@@ -183,7 +184,7 @@ function compileStmt(b: BlockJson, ctx: CompileContext): Stmt | null {
     case 'math_change':
       return { k: 'change', name: ctx.varName(b.fields?.VAR), delta: E('DELTA', 1) };
     default:
-      ctx.warnings.push(`不认识的积木 “${b.type}”，已忽略`);
+      ctx.warnings.push(tr('不认识的积木 “{0}”，已忽略', b.type));
       return null;
   }
 }

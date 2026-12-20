@@ -1,9 +1,10 @@
+import { tr } from '../i18n/language';
 import type { SceneObject, Vec3 } from '../types/scene';
 import type { EventKind, Expr, Program, Stmt } from './program';
 import { EXPRESSION_ORIGINAL, LIMITS } from './program';
 import { drivingLine } from './drivingLine';
-import { worldMatrixOf } from '../scene/transforms';
-import { Euler, Quaternion, Vector3 } from 'three';
+import { toMatrix } from '../scene/transforms';
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 
 /**
  * 受控执行器：逐条解释结构化指令，通过“覆盖层(overrides)”改变物体的
@@ -60,7 +61,6 @@ export class Runtime {
   private ownerVars = new Map<string, Map<string, number>>();
   private generation = 0;
   private steps = 0;
-  private threadCount = 0;
   private sayToken = 0;
   private timerStart = 0;
   /** 程序换的舞台背景（undefined = 用作品自己的背景） */
@@ -70,7 +70,7 @@ export class Runtime {
 
   /** 正在运行的程序数量 */
   get threads() {
-    return this.threadCount;
+    return this.running.size;
   }
 
   /** 准备运行：记录物体初始状态和每个角色的程序 */
@@ -79,7 +79,6 @@ export class Runtime {
     this.overrides.clear();
     this.objects = new Map(objects.map((o) => [o.id, o]));
     this.programs = programs;
-    this.ownerVars.clear();
     this.steps = 0;
     this.timerStart = this.host.now();
     this.backdrop = undefined;
@@ -90,11 +89,14 @@ export class Runtime {
   halt() {
     this.generation++;
     this.running.clear();
+    this.programs = new Map();
+    this.ownerVars.clear();
   }
 
-  /** 停止并恢复到运行前的状态 */
-  reset() {
+  /** 停止并恢复到运行前的状态。工坊自己保存原场景，重置时可释放执行器里的引用。 */
+  reset({ releaseScene = false } = {}) {
     this.halt();
+    if (releaseScene) this.objects.clear();
     this.overrides.clear();
     this.backdrop = undefined;
     this.active = false;
@@ -115,7 +117,7 @@ export class Runtime {
   findHandlerOwner(objectId: string, event: EventKind): string | undefined {
     let cur: SceneObject | undefined = this.objects.get(objectId);
     let guard = 0;
-    while (cur && guard++ < 100) {
+    while (cur && guard++ < this.objects.size) {
       if (this.hasHandler(cur.id, event)) return cur.id;
       cur = cur.parentId ? this.objects.get(cur.parentId) : undefined;
     }
@@ -141,7 +143,7 @@ export class Runtime {
         if (event === 'message' && h.arg !== arg) return;
         const key = `${ownerId}:${i}`;
         if (this.running.has(key)) return; // 同一段程序正在跑，不重复启动
-        if (this.threadCount >= LIMITS.maxThreads) return;
+        if (this.running.size >= LIMITS.maxThreads) return;
         this.running.add(key);
         started++;
         const gen = this.generation;
@@ -150,15 +152,13 @@ export class Runtime {
           vars = new Map();
           this.ownerVars.set(ownerId, vars);
         }
-        this.threadCount++;
         this.runBody({ ownerId, gen, vars }, h.body)
           .catch((e) => {
-            if (e instanceof Halt) return;
+            if (gen !== this.generation || e instanceof Halt) return;
             this.host.onError(e instanceof Error ? e.message : String(e));
             this.halt();
           })
           .finally(() => {
-            this.threadCount--;
             if (gen === this.generation) this.running.delete(key);
           });
       });
@@ -187,6 +187,17 @@ export class Runtime {
     return this.overrides.get(id)?.position ?? this.objects.get(id)?.position ?? [0, 0, 0];
   }
 
+  /** 包括程序刚刚改动、还没绘制到下一帧的父级变换。 */
+  private worldMatrix(id?: string | null) {
+    const matrix = new Matrix4();
+    let obj = id ? this.objects.get(id) : undefined;
+    for (let depth = 0; obj && depth < this.objects.size; depth++) {
+      matrix.premultiply(toMatrix(this.overrides.get(obj.id) ?? obj));
+      obj = obj.parentId ? this.objects.get(obj.parentId) : undefined;
+    }
+    return matrix;
+  }
+
   private check(ctx: ThreadCtx) {
     if (ctx.gen !== this.generation) throw new Halt();
   }
@@ -194,7 +205,7 @@ export class Runtime {
   private async step(ctx: ThreadCtx) {
     this.check(ctx);
     if (++this.steps > LIMITS.maxSteps) {
-      throw new Error('程序运行的步数太多啦，已经自动停下来（检查一下有没有太多的重复？）');
+      throw new Error(tr('程序运行的步数太多啦，已经自动停下来（检查一下有没有太多的重复？）'));
     }
     // 每 300 步让浏览器喘口气，避免卡死
     if (this.steps % 300 === 0) {
@@ -269,9 +280,9 @@ export class Runtime {
         return Math.round((this.host.now() - this.timerStart) / 10) / 100;
       case 'distance': {
         if (!this.objects.has(e.target)) return 0;
-        const a = this.positionOf(ctx.ownerId);
-        const b = this.positionOf(e.target);
-        return Math.round(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 100) / 100;
+        const a = new Vector3().setFromMatrixPosition(this.worldMatrix(ctx.ownerId));
+        const b = new Vector3().setFromMatrixPosition(this.worldMatrix(e.target));
+        return Math.round(a.distanceTo(b) * 100) / 100;
       }
       case 'random': {
         let lo = Math.round(this.evalExpr(e.a, ctx));
@@ -290,6 +301,7 @@ export class Runtime {
 
   private async exec(ctx: ThreadCtx, s: Stmt) {
     await this.step(ctx);
+    this.check(ctx);
     const id = ctx.ownerId;
     switch (s.k) {
       case 'forward': {
@@ -306,14 +318,16 @@ export class Runtime {
       }
       case 'driveLap': {
         const route = this.objects.get(s.route);
-        if (route?.params.kind !== 'polyline' || !route.params.closed || route.params.points.length < 3 || this.objects.get(id)?.parentId) {
-          throw new Error('沿路线行驶需要场景根部的角色和一条闭合折线。');
+        if (route?.params.kind !== 'polyline' || !route.params.closed || route.params.points.length < 3) {
+          throw new Error(tr('沿路线行驶需要一条至少有三个点的闭合折线。'));
         }
-        const matrix = worldMatrixOf([...this.objects.values()], route.id);
+        // 车的位置和朝向都相对于其父级。先把整条路线换算到同一坐标系，
+        // 模板整体移动、旋转或缩放时，就不会给车重复应用外层变换。
+        const matrix = this.worldMatrix(this.objects.get(id)?.parentId).invert().multiply(this.worldMatrix(route.id));
         const points = route.params.points.map(p => new Vector3(...p).applyMatrix4(matrix).toArray() as Vec3);
         const speed = clamp(this.evalExpr(s.speed, ctx), 0.5, s.terrain ? 65 : 30);
         const line = drivingLine(points, speed, route.params.speedLimits);
-        if (!line) throw new Error('这条折线太短，无法行驶。');
+        if (!line) throw new Error(tr('这条折线太短，无法行驶。'));
         const start = line.length * clamp(this.evalExpr(s.start, ctx), 0, 100) / 100;
         const offset = clamp(this.evalExpr(s.offset, ctx), -5, 5);
         const o = this.ov(id);
@@ -529,6 +543,7 @@ export class Runtime {
         if (s.secs) {
           const secs = clamp(this.evalExpr(s.secs, ctx), 0, LIMITS.maxWait);
           await this.tween(ctx, secs, () => {});
+          this.check(ctx);
           // 期间没有说别的话，才把气泡收起来
           if (this.sayToken === token || o.say === s.text) {
             o.say = undefined;
@@ -561,7 +576,7 @@ export class Runtime {
   colorFor(id: string): string | undefined {
     let cur: SceneObject | undefined = this.objects.get(id);
     let guard = 0;
-    while (cur && guard++ < 100) {
+    while (cur && guard++ < this.objects.size) {
       const c = this.overrides.get(cur.id)?.color;
       if (c) return c;
       cur = cur.parentId ? this.objects.get(cur.parentId) : undefined;

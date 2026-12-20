@@ -1,3 +1,7 @@
+import { tr } from '../i18n/language';
+import { buildMesh } from './mesh';
+import { buildSolid } from './solids';
+import { dimensions } from './profiles';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GeometryParams, Vec3 } from '../types/scene';
@@ -75,6 +79,9 @@ export interface BuiltGeometry {
 
 export function buildGeometry(params: GeometryParams): BuiltGeometry {
   switch (params.kind) {
+    case 'mesh': return { geometry: buildMesh(params) };
+    case 'solid':
+    case 'extrude': return { geometry: buildSolid(params) };
     case 'box':
       return { geometry: new THREE.BoxGeometry(params.width, params.height, params.depth) };
     case 'sphere':
@@ -100,7 +107,7 @@ export function buildGeometry(params: GeometryParams): BuiltGeometry {
       return { geometry: params.road ? buildRoadGeometry(params, params.road) : buildPolylineGeometry(params.points, params.thickness, params.closed) };
     case 'curve': {
       const { points, error } = sampleCurve(params);
-      if (error || points.length < 2) return { geometry: null, error: error ?? '曲线为空' };
+      if (error || points.length < 2) return { geometry: null, error: error ?? tr('曲线为空') };
       if (!params.tube) return { geometry: null, linePoints: params.closed ? [...points, points[0]] : points, error: null };
       const curve = new THREE.CatmullRomCurve3(points.map(v3), params.closed, 'centripetal');
       const segments = Math.min(1200, Math.max(32, points.length * 2));
@@ -115,6 +122,13 @@ export function buildGeometry(params: GeometryParams): BuiltGeometry {
 /** 物体最低点到原点的距离（用于新物体放到地面上） */
 export function bottomOffset(params: GeometryParams): number {
   switch (params.kind) {
+    case 'mesh': {
+      let min = Infinity;
+      for (let i = 1; i < params.vertices.length; i += 3) min = Math.min(min, params.vertices[i]);
+      return -min;
+    }
+    case 'solid':
+    case 'extrude': return dimensions(params)[1] / 2;
     case 'box':
       return params.height / 2;
     case 'sphere':

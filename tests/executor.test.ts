@@ -233,3 +233,43 @@ describe('受控执行器', () => {
     expect(rt.fire('click', part.id)).toBe(1);
   });
 });
+
+describe('重新运行和嵌套角色', () => {
+  it('连续满额重跑时旧程序不占名额，也不能改动或结束新一轮程序', async () => {
+    const { host, errors } = makeHost();
+    const rt = new Runtime(host);
+    const actors = Array.from({ length: 64 }, () => createObject('box'));
+    const programs = (body: Program['handlers'][number]['body']) =>
+      new Map(actors.map((o) => [o.id, { handlers: [{ event: 'run' as const, body }], variables: [], warnings: [] }]));
+    const waits = programs([{ k: 'wait', secs: n(1) }]);
+    rt.start(actors, waits);
+    expect(rt.fire('run')).toBe(64);
+    await Promise.resolve();
+    rt.start(actors, programs([{ k: 'color', color: '#abcdef' }]));
+    expect(rt.fire('run')).toBe(64);
+    rt.start(actors, waits);
+    expect(rt.fire('run')).toBe(64);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(rt.threads).toBe(64);
+    expect(rt.overrides.size).toBe(0);
+    rt.halt();
+    expect(rt.threads).toBe(0);
+    expect(rt.fire('run')).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  it('点击优先运行零件自己的程序，距离包含各自的父级变换', async () => {
+    const { host } = makeHost();
+    const rt = new Runtime(host);
+    const group = createObject('group', { position: [3, 0, 0], rotation: [0, 90, 0], scale: [2, 2, 2] });
+    const part = createObject('box', { parentId: group.id, position: [0, 0, 1] });
+    const other = createObject('box', { position: [0, 0, 0] });
+    const onClick: Program = { handlers: [{ event: 'click', body: [{ k: 'color', color: '#123456' }] }], variables: [], warnings: [] };
+    rt.start([group, part, other], new Map([[group.id, onClick], [part.id, onClick]]));
+    expect(rt.evalExpr({ k: 'distance', target: other.id }, { ownerId: part.id, gen: 0, vars: new Map() })).toBe(5);
+    expect(rt.fire('click', part.id)).toBe(1);
+    await until(() => rt.threads === 0);
+    expect(rt.overrides.get(part.id)?.color).toBe('#123456');
+    expect(rt.overrides.has(group.id)).toBe(false);
+  });
+});

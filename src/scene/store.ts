@@ -1,3 +1,4 @@
+import { tr } from '../i18n/language';
 import { useSyncExternalStore } from 'react';
 import type {
   PaintSlot,
@@ -12,7 +13,9 @@ import { createEmptyProject, createObject, MAX_OBJECTS, subtreeIds, uid } from '
 import { centroid, fromMatrix, toMatrix } from './transforms';
 import { findFreeSpot, footprintRadius } from './footprint';
 import { remapObjectReferences } from '../blocks/objectReferences';
+import type { Asset, AssetSource } from '../storage/assets';
 import type { FolderFile } from '../storage/projectFile';
+import type { BrowserSave } from '../storage/projectIO';
 
 /* ------------------------- 一个极小的状态容器 ------------------------- */
 
@@ -133,9 +136,15 @@ export interface AppState {
   guideOpen: boolean;
   savedProject: Project | null;
   libraryRevision: number;
+  browserSave?: BrowserSave;
+  /** 磁盘文件也可以有一份已保存到浏览器的副本。 */
+  browserSnapshot?: Project;
+  savingBrowser: boolean;
   folderFile?: FolderFile;
   savingFolder: boolean;
   prefs: EditorPrefs;
+  shapeDialog: 'design' | 'edit' | 'library' | 'save' | null;
+  editingAsset: { rootId: string; source: AssetSource; asset: Asset } | null;
   showTemplates: boolean;
   showSaveTemplate: boolean;
   /** 正在编辑“我的模板”：场景里的哪个物体来自哪个模板 */
@@ -163,8 +172,11 @@ export const store = createStore<AppState>({
   guideOpen: true,
   savedProject: null,
   libraryRevision: 0,
+  savingBrowser: false,
   savingFolder: false,
   prefs: loadPrefs(),
+  shapeDialog: null,
+  editingAsset: null,
   showTemplates: false,
   showSaveTemplate: false,
   editingTemplate: null,
@@ -212,7 +224,7 @@ export interface CommitOptions {
 export function commit(updater: (p: Project) => Project, opts: CommitOptions = {}) {
   const s = store.get();
   if (s.runState !== 'idle') {
-    toast('程序运行中，先点“重置”再修改哦', 'info');
+    toast(tr('程序运行中，先点“重置”再修改哦'), 'info');
     return;
   }
   const next = updater(s.project);
@@ -243,7 +255,7 @@ export { findFreeSpot };
 
 export function placementFor(clearance: number) {
   const spot = findFreeSpot(getState().project.objects, clearance);
-  if (!spot) toast('没有足够的空位，未添加。请先移动或缩小已有物体。', 'error');
+  if (!spot) toast(tr('没有足够的空位，未添加。请先移动或缩小已有物体。'), 'error');
   return spot;
 }
 
@@ -253,11 +265,11 @@ export function addObject(
 ): string | null {
   const { project, runState } = store.get();
   if (runState !== 'idle') {
-    toast('程序运行中，先点“重置”再添加哦', 'info');
+    toast(tr('程序运行中，先点“重置”再添加哦'), 'info');
     return null;
   }
   if (project.objects.length >= MAX_OBJECTS) {
-    toast(`物体太多啦（最多 ${MAX_OBJECTS} 个）`, 'error');
+    toast(tr('物体太多啦（最多 {0} 个）', MAX_OBJECTS), 'error');
     return null;
   }
   const obj = createObject(kind, opts);
@@ -347,7 +359,7 @@ export function deleteSelected() {
   const remove = subtreeIds(project.objects, selectedIds);
   commit((p) => ({ ...p, objects: p.objects.filter((o) => !remove.has(o.id)) }));
   store.set({ selectedIds: [] });
-  toast(`删除了 ${remove.size} 个物体`);
+  toast(tr('删除了 {0} 个物体', remove.size));
 }
 
 export function duplicateSelected() {
@@ -356,7 +368,7 @@ export function duplicateSelected() {
   if (!tops.length) return;
   const all = subtreeIds(project.objects, tops);
   if (project.objects.length + all.size > MAX_OBJECTS) {
-    toast(`物体太多啦（最多 ${MAX_OBJECTS} 个）`, 'error');
+    toast(tr('物体太多啦（最多 {0} 个）', MAX_OBJECTS), 'error');
     return;
   }
   const originals = project.objects.filter((o) => all.has(o.id));
@@ -369,13 +381,13 @@ export function duplicateSelected() {
     remapObjectReferences(copy.script, idMap);
     if (topIds.has(o.id)) {
       copy.position = [o.position[0] + 1, o.position[1], o.position[2] + 1];
-      copy.name = o.name + ' 副本';
+      copy.name = o.name + tr(' 副本');
     }
     return copy;
   });
   commit((p) => ({ ...p, objects: [...p.objects, ...copies] }));
   store.set({ selectedIds: tops.map((id) => idMap.get(id)!) });
-  toast('复制好啦');
+  toast(tr('复制好啦'));
 }
 
 /* ---------------------------- 组合 / 拆分 ---------------------------- */
@@ -384,24 +396,24 @@ export function groupSelected() {
   const { project, selectedIds } = store.get();
   const tops = topLevelSelection(project.objects, selectedIds);
   if (tops.length < 2) {
-    toast('按住 Shift 点选两个以上的物体，再点“组合”', 'info');
+    toast(tr('按住 Shift 点选两个以上的物体，再点“组合”'), 'info');
     return;
   }
   const set = new Set(tops);
   const items = project.objects.filter((o) => set.has(o.id));
   const parentId = items[0].parentId;
   if (!items.every((o) => o.parentId === parentId)) {
-    toast('只能组合同一层的物体', 'error');
+    toast(tr('只能组合同一层的物体'), 'error');
     return;
   }
   if (project.objects.length >= MAX_OBJECTS) {
-    toast(`物体太多啦（最多 ${MAX_OBJECTS} 个）`, 'error');
+    toast(tr('物体太多啦（最多 {0} 个）', MAX_OBJECTS), 'error');
     return;
   }
   const c = centroid(items.map((o) => o.position));
   const groupCount = project.objects.filter((o) => o.kind === 'group').length;
   const group = createObject('group', {
-    name: `角色 ${groupCount + 1}`,
+    name: tr('角色 {0}', groupCount + 1),
     position: c,
     parentId,
   });
@@ -420,7 +432,7 @@ export function groupSelected() {
     return { ...p, objects };
   });
   store.set({ selectedIds: [group.id] });
-  toast('组合成一个角色啦！可以给它编程了', 'success');
+  toast(tr('组合成一个角色啦！可以给它编程了'), 'success');
 }
 
 export function ungroupSelected() {
@@ -428,7 +440,7 @@ export function ungroupSelected() {
   const ids = new Set(selectedIds);
   const groups = new Map(project.objects.filter((o) => o.kind === 'group' && ids.has(o.id)).map((g) => [g.id, g]));
   if (!groups.size) {
-    toast('先选中一个组合', 'info');
+    toast(tr('先选中一个组合'), 'info');
     return;
   }
   const newSelection: string[] = [];
@@ -456,7 +468,7 @@ export function ungroupSelected() {
     return { ...p, objects };
   });
   store.set({ selectedIds: newSelection });
-  toast('拆开啦');
+  toast(tr('拆开啦'));
 }
 
 /* ---------------------------- 撤销 / 重做 ---------------------------- */
@@ -494,11 +506,16 @@ export function redo() {
 
 /* ------------------------------ 项目 ------------------------------ */
 
-export function loadProject(project: Project, opts: { select?: string[]; folderFile?: FolderFile } = {}) {
+export function loadProject(project: Project, opts: {
+  select?: string[]; folderFile?: FolderFile; browserSave?: BrowserSave; edited?: boolean; inLibrary?: boolean;
+} = {}) {
   store.set({
     project,
-    savedProject: project,
+    editingAsset: null, editingTemplate: null, shapeDialog: null,
+    savedProject: opts.edited ? null : project,
     folderFile: opts.folderFile,
+    browserSave: opts.browserSave,
+    browserSnapshot: opts.inLibrary ? project : undefined,
     past: [],
     future: [],
     selectedIds: opts.select ?? [],

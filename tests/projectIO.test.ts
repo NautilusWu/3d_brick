@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { importProjectFile, normalizeProject } from '../src/storage/projectIO';
+import { importProjectFile, normalizeProject, projectBlob } from '../src/storage/projectIO';
 import { createEmptyProject, createObject, curveFromPreset, MAX_OBJECTS } from '../src/scene/factory';
 
 describe('项目数据读写', () => {
@@ -50,9 +50,17 @@ describe('项目数据读写', () => {
     const parent = createObject('group');
     p.objects = Array.from({ length: MAX_OBJECTS - 1 }, () => createObject('box', { parentId: parent.id }));
     p.objects.push(parent);
-    expect(MAX_OBJECTS).toBeGreaterThan(500);
+    expect(MAX_OBJECTS).toBe(20_000);
+    p.objects[0].material.glow = 2;
+    p.objects[0].rotation[0] = 60;
+    p.objects[1].scale[1] = 2;
+    p.objects[1].visible = false;
+    p.objects[2].faces = p.objects[3].faces = { front: 'data:image/png;base64,AA==' };
     const file = new File([JSON.stringify(p)], 'large.shapecraft.json');
-    expect((await importProjectFile(file)).objects).toEqual(p.objects);
+    const packed = projectBlob(p);
+    expect(packed.size).toBeLessThan(file.size * 0.75);
+    const back = await importProjectFile(packed);
+    expect(back.objects).toEqual(p.objects);
 
     expect(() => normalizeProject({ ...p, objects: [...p.objects, createObject('box')] })).toThrow(String(MAX_OBJECTS));
   });

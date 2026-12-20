@@ -1,3 +1,4 @@
+import { tr } from '../i18n/language';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FaceName, PaintSlot, SceneObject } from '../types/scene';
 import { FACE_LABELS, isCapSlot, isPaintable, paintCanvasSize, paintSlotsFor, resolvePaintSlot, SLOT_LABELS } from '../types/scene';
@@ -14,7 +15,7 @@ const BRUSH_COLORS = ['#222222', '#ffffff', '#ff4d4f', '#ff922b', '#ffd43b', '#5
 type Tool = 'brush' | 'eraser' | 'sticker';
 type Pt = { x: number; y: number };
 
-const SLOT_LABEL = (slot: PaintSlot) => SLOT_LABELS[slot];
+const SLOT_LABEL = (slot: PaintSlot) => tr(SLOT_LABELS[slot]);
 
 /** 当前绘画目标：选中的可绘画物体 */
 function usePaintTarget(): SceneObject | undefined {
@@ -38,10 +39,10 @@ export function FaceNet({ obj, face }: { obj: SceneObject; face: PaintSlot }) {
             className={'face-cell' + (f === face ? ' active' : '') + (obj.faces?.[f] ? ' painted' : '')}
             style={{ background: obj.color }}
             onClick={() => store.set({ paintFace: f })}
-            title={FACE_LABELS[f]}
+            title={tr(FACE_LABELS[f])}
           >
             {obj.faces?.[f] && <img src={obj.faces[f]!} alt="" />}
-            <span>{FACE_LABELS[f]}</span>
+            <span>{tr(FACE_LABELS[f])}</span>
           </button>
         ) : (
           <div key={i} />
@@ -56,7 +57,7 @@ function CurvedSlotPanel({ obj, slot }: { obj: SceneObject; slot: PaintSlot }) {
   const slots = paintSlotsFor(obj.kind);
   const isSphere = obj.kind === 'sphere';
   return (
-    <Section title={`${KIND_EMOJI[obj.kind]} 选择要画的地方`}>
+    <Section title={tr('{0} 选择要画的地方', KIND_EMOJI[obj.kind])}>
       {slots.length > 1 && (
         <div className="slot-tabs">
           {slots.map((s) => (
@@ -66,32 +67,34 @@ function CurvedSlotPanel({ obj, slot }: { obj: SceneObject; slot: PaintSlot }) {
               className={'slot-tab' + (s === slot ? ' active' : '') + (obj.faces?.[s] ? ' painted' : '')}
               onClick={() => store.set({ paintFace: s })}
             >
-              {s === 'surface' ? '🌀' : s === 'capTop' ? '⬆️' : '⬇️'} {SLOT_LABELS[s]}
+              {s === 'surface' ? '🌀' : s === 'capTop' ? '⬆️' : '⬇️'} {SLOT_LABEL(s)}
             </button>
           ))}
         </div>
       )}
-      {slot === 'surface' ? (
+      {obj.kind === 'solid' || obj.kind === 'extrude' ? (
+        <div className="hint">{tr('上排依次为正面、右面、顶面，下排为背面、左面、底面。也可以直接在模型上画。')}</div>
+      ) : slot === 'surface' ? (
         <>
           <div className="surface-diagram">
-            <span>背后</span>
-            <b>正面</b>
-            <span>背后</span>
+            <span>{tr('背后')}</span>
+            <b>{tr('正面')}</b>
+            <span>{tr('背后')}</span>
           </div>
           <div className="hint">
-            画布会像包装纸一样包住{isSphere ? '整个球' : '侧面'}：<b>中间</b>是正面，左右两边在背后接起来。
-            {isSphere && '靠近上下边的图案会被挤到球的两极。'}
+            {tr('画布会像包装纸一样包住{0}：', isSphere ? tr('整个球') : tr('侧面').toLowerCase())}<b>{tr('中间')}</b>{tr('是正面，左右两边在背后接起来。')}
+            {isSphere && tr('靠近上下边的图案会被挤到球的两极。')}
           </div>
         </>
       ) : (
         <div className="hint">
           {slot === 'capTop'
-            ? '顶面是一个圆：从上往下看时，画布的下边朝向正面。'
-            : '底面是一个圆：把物体往后翻过来看底面时，画布的上边朝向正面。'}
-          圆圈外面的部分不会显示。
+            ? tr('顶面是一个圆：从上往下看时，画布的下边朝向正面。')
+            : tr('底面是一个圆：把物体往后翻过来看底面时，画布的上边朝向正面。')}
+          {tr('圆圈外面的部分不会显示。')}
         </div>
       )}
-      {slots.length > 1 && <div className="hint">也可以直接在右边的 3D 物体上点击顶面或底面。</div>}
+      {slots.length > 1 && <div className="hint">{tr('也可以直接在右边的 3D 物体上点击顶面或底面。')}</div>}
     </Section>
   );
 }
@@ -105,23 +108,23 @@ export function PaintSidePanel() {
   return (
     <div className="side-panel">
       {obj?.kind === 'box' && (
-        <Section title="🧊 选择要画的面">
+        <Section title={tr('🧊 选择要画的面')}>
           <FaceNet obj={obj} face={face} />
-          <div className="hint">也可以直接在右边的 3D 方块上点击某个面。</div>
+          <div className="hint">{tr('也可以直接在右边的 3D 方块上点击某个面。')}</div>
         </Section>
       )}
       {obj && obj.kind !== 'box' && <CurvedSlotPanel obj={obj} slot={resolvePaintSlot(obj.kind, face)} />}
-      <Section title="✏️ 两种画法">
+      <Section title={tr('✏️ 两种画法')}>
         <ol className="howto">
-          <li>在中间的画布上画</li>
+          <li>{tr('在中间的画布上画')}</li>
           <li>
-            或者直接在右边的 <b>3D 物体上</b>按住拖动来画
+            {tr('或者直接在右边的')} <b>{tr('3D 物体上')}</b>{tr('按住拖动来画')}
           </li>
         </ol>
-        <div className="hint">在 3D 上画画时视角不会转动；在空白处拖动可以转视角。</div>
+        <div className="hint">{tr('在 3D 上画画时视角不会转动；在空白处拖动可以转视角。')}</div>
       </Section>
-      <Section title="🎨 可以画画的物体">
-        <ObjectList count={paintables.length} selectedIndex={obj ? paintables.indexOf(obj) : -1} empty="还没有方块、球或圆柱哦">
+      <Section title={tr('🎨 可以画画的物体')}>
+        <ObjectList count={paintables.length} selectedIndex={obj ? paintables.indexOf(obj) : -1} empty={tr('还没有方块、球或圆柱哦')}>
           {(i) => {
             const b = paintables[i];
             return (
@@ -140,10 +143,10 @@ export function PaintSidePanel() {
         </ObjectList>
         <div className="action-grid" style={{ marginTop: 6 }}>
           <button type="button" className="act-btn" onClick={() => addObject('box', { params: { kind: 'box', width: 1.5, height: 1.5, depth: 1.5 } })}>
-            ➕ 方块
+            {tr('➕ 方块')}
           </button>
           <button type="button" className="act-btn" onClick={() => addObject('sphere', { params: { kind: 'sphere', radius: 0.9 } })}>
-            ➕ 球
+            {tr('➕ 球')}
           </button>
         </div>
       </Section>
@@ -204,7 +207,7 @@ export function PaintWorkspace() {
     }).catch(() => {
       if (cancelled) return;
       loadingLayer.current = false;
-      toast('无法读取这面的图画，重新绘画会替换原图。', 'error');
+      toast(tr('无法读取这面的图画，重新绘画会替换原图。'), 'error');
     });
     return () => {
       cancelled = true;
@@ -253,7 +256,7 @@ export function PaintWorkspace() {
   const beginAt = (p: Pt) => {
     if (!obj || store.get().runState !== 'idle' || !canvasRef.current) return false;
     if (loadingLayer.current) {
-      toast('正在读取图画，请稍后再画。');
+      toast(tr('正在读取图画，请稍后再画。'));
       return false;
     }
     if (tool === 'sticker') {
@@ -342,18 +345,18 @@ export function PaintWorkspace() {
 
   const saveExpression = () => {
     if (!obj || !layerData) {
-      toast('先画点什么，再保存成表情吧', 'info');
+      toast(tr('先画点什么，再保存成表情吧'), 'info');
       return;
     }
     const n = (obj.expressions?.length ?? 0) + 1;
     if (n > 30) {
-      toast('表情太多啦（最多 30 个）', 'error');
+      toast(tr('表情太多啦（最多 30 个）'), 'error');
       return;
     }
     updateObject(obj.id, (o) => ({
-      expressions: [...(o.expressions ?? []), { id: uid('expr'), name: `我的表情${n}`, data: layerData }],
+      expressions: [...(o.expressions ?? []), { id: uid('expr'), name: tr('我的表情{0}', n), data: layerData }],
     }));
-    toast(`保存成“我的表情${n}”啦！编程时可以用“换成…表情”积木切换`, 'success');
+    toast(tr('保存成“我的表情{0}”啦！编程时可以用“换成…表情”积木切换', n), 'success');
   };
 
   if (!obj) {
@@ -361,9 +364,9 @@ export function PaintWorkspace() {
       <div className="paint-workspace empty">
         <div className="big-emoji">🎨</div>
         <p>
-          {selectedIds.length ? '这个物体还不能画画，选一个方块、球、圆柱或圆锥吧。' : '先选择一个方块、球、圆柱或圆锥，再开始画画。'}
+          {selectedIds.length ? tr('这个物体还不能画画，选一个方块、球、圆柱或圆锥吧。') : tr('先选择一个方块、球、圆柱或圆锥，再开始画画。')}
           <br />
-          在右边的 3D 场景里点一下它，或在左边列表中选择。
+          {tr('在右边的 3D 场景里点一下它，或在左边列表中选择。')}
         </p>
       </div>
     );
@@ -377,9 +380,9 @@ export function PaintWorkspace() {
         <div className="tool-row">
           {(
             [
-              ['brush', '🖌️', '画笔'],
-              ['eraser', '🧽', '橡皮'],
-              ['sticker', '⭐', '贴纸'],
+              ['brush', '🖌️', tr('画笔')],
+              ['eraser', '🧽', tr('橡皮')],
+              ['sticker', '⭐', tr('贴纸')],
             ] as const
           ).map(([t, icon, label]) => (
             <button key={t} type="button" className={'tool-btn' + (tool === t ? ' active' : '')} onClick={() => setTool(t)}>
@@ -391,7 +394,7 @@ export function PaintWorkspace() {
 
         {tool !== 'sticker' ? (
           <>
-            <div className="tool-label">粗细：{size}</div>
+            <div className="tool-label">{tr('粗细：')}{size}</div>
             <input type="range" min={2} max={60} value={size} onChange={(e) => setSize(Number(e.target.value))} />
             <div className="brush-preview">
               <span style={{ width: Math.max(4, size / 1.5), height: Math.max(4, size / 1.5), background: tool === 'eraser' ? '#fff' : color }} />
@@ -399,7 +402,7 @@ export function PaintWorkspace() {
           </>
         ) : (
           <>
-            <div className="tool-label">选一个贴纸，再点画布或 3D 物体贴上去</div>
+            <div className="tool-label">{tr('选一个贴纸，再点画布或 3D 物体贴上去')}</div>
             <div className="sticker-grid">
               {STICKERS.map((s) => (
                 <button
@@ -407,18 +410,18 @@ export function PaintWorkspace() {
                   type="button"
                   className={'sticker-btn' + (sticker === s.id ? ' active' : '')}
                   onClick={() => setSticker(s.id)}
-                  title={s.label}
+                  title={tr(s.label)}
                 >
                   {s.emoji}
                 </button>
               ))}
             </div>
-            <div className="tool-label">贴纸大小：{stickerSize}</div>
+            <div className="tool-label">{tr('贴纸大小：')}{stickerSize}</div>
             <input type="range" min={60} max={480} value={stickerSize} onChange={(e) => setStickerSize(Number(e.target.value))} />
           </>
         )}
 
-        <div className="tool-label">颜色</div>
+        <div className="tool-label">{tr('颜色')}</div>
         <div className="brush-colors">
           {BRUSH_COLORS.map((c) => (
             <button
@@ -433,24 +436,24 @@ export function PaintWorkspace() {
               aria-label={c}
             />
           ))}
-          <label className="swatch custom" title="自己调颜色">
+          <label className="swatch custom" title={tr('自己调颜色')}>
             <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />🎨
           </label>
         </div>
 
         <div className="tool-row">
           <button type="button" className="act-btn" onClick={undo} title="Ctrl+Z">
-            ↩️ 撤销
+            {tr('↩️ 撤销')}
           </button>
           <button type="button" className="act-btn danger" onClick={clear}>
-            🧹 清空
+            {tr('🧹 清空')}
           </button>
         </div>
       </div>
 
       <div className="paint-center">
         <div className="paint-title">
-          正在画：<b>{obj.name}</b> 的 <b>{SLOT_LABEL(slot)}</b>
+          {tr('正在画：')}<b>{obj.name}</b> {tr('的')} <b>{SLOT_LABEL(slot)}</b>
         </div>
         <div className={'canvas-frame' + (slot === 'surface' ? ' wide' : '')} style={{ background: obj.color }}>
           <canvas
@@ -467,34 +470,34 @@ export function PaintWorkspace() {
           {slot === 'surface' && <div className="front-guide" aria-hidden />}
           {isCapSlot(slot) && (
             <div className="cap-guide" aria-hidden>
-              <span className={slot === 'capTop' ? 'at-bottom' : 'at-top'}>正面</span>
+              <span className={slot === 'capTop' ? 'at-bottom' : 'at-top'}>{tr('正面')}</span>
             </div>
           )}
         </div>
         <div className="expr-bar">
-          <span className="tool-label">一键表情：</span>
+          <span className="tool-label">{tr('一键表情：')}</span>
           {EXPRESSIONS.map((ex) => (
-            <button key={ex.id} type="button" className="expr-btn" title={ex.label} onClick={() => drawExpression(ex.id)}>
+            <button key={ex.id} type="button" className="expr-btn" title={tr(ex.label)} onClick={() => drawExpression(ex.id)}>
               {ex.emoji}
             </button>
           ))}
         </div>
         {isBox && (
           <div className="expr-bar">
-            <button type="button" className="act-btn" onClick={saveExpression} title="保存后可以用积木切换">
-              ⭐ 存为我的表情
+            <button type="button" className="act-btn" onClick={saveExpression} title={tr('保存后可以用积木切换')}>
+              {tr('⭐ 存为我的表情')}
             </button>
             {(obj.expressions ?? []).map((ex) => (
               <span key={ex.id} className="my-expr" style={{ background: obj.color }}>
                 <img
                   src={ex.data}
                   alt={ex.name}
-                  title={`${ex.name}（点击画到当前面）`}
+                  title={tr('{0}（点击画到当前面）', ex.name)}
                   onClick={(event) => {
                     // 直接使用已显示的原图，避免异步回调写入切换后的画布。
                     const img = event.currentTarget;
                     if (!img.complete || !img.naturalWidth) {
-                      toast('表情尚未载入，请稍后再试。', 'error');
+                      toast(tr('表情尚未载入，请稍后再试。'), 'error');
                       return;
                     }
                     ctx2d().clearRect(0, 0, W, H);
@@ -506,7 +509,7 @@ export function PaintWorkspace() {
                 <button
                   type="button"
                   className="x"
-                  title="删除这个表情"
+                  title={tr('删除这个表情')}
                   onClick={() => updateObject(obj.id, (o) => ({ expressions: (o.expressions ?? []).filter((x) => x.id !== ex.id) }))}
                 >
                   ×

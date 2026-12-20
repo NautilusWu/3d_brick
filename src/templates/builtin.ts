@@ -1,3 +1,4 @@
+import { tr } from '../i18n/language';
 import type { GeometryParams, ObjectKind, SceneObject, Vec3 } from '../types/scene';
 import { createObject, curveFromPreset } from '../scene/factory';
 import { expressionDataURL } from '../texture/stickers';
@@ -24,7 +25,7 @@ class Builder {
   objects: SceneObject[] = [];
   add(kind: ObjectKind, name: string, parent: string | null, o: Opts = {}): string {
     const obj = createObject(kind, {
-      name,
+      name: tr(name),
       parentId: parent,
       params: o.params,
       position: o.position ?? [0, 0, 0],
@@ -58,7 +59,7 @@ function finish(id: string, name: string, emoji: string, b: Builder): Template {
   const objects = b.objects;
   const root = objects.find((o) => !o.parentId)!;
   root.position = [0, root.position[1], 0];
-  return { version: TEMPLATE_VERSION, app: 'shapecraft-template', id, name, emoji, createdAt: now, updatedAt: now, objects };
+  return { version: TEMPLATE_VERSION, app: 'shapecraft-template', id, name: tr(name), emoji, createdAt: now, updatedAt: now, objects };
 }
 
 /** 只有一个零件（或一个零件组合）的模板 */
@@ -284,7 +285,7 @@ function chickTail(b: Builder, parent: string | null, at: Vec3) {
 function fanTail(b: Builder, parent: string | null, at: Vec3) {
   const g = b.group('扇形尾巴', parent, at, [-30, 0, 0]);
   for (const [i, a] of [-30, 0, 30].entries()) {
-    b.add('sphere', `尾羽 ${i + 1}`, g, { params: sphere(0.35, 8), position: [Math.sin((a * Math.PI) / 180) * 0.25, 0.25, 0], rotation: [0, 0, -a], scale: [0.35, 1, 0.2], color: CHICK_WING });
+    b.add('sphere', tr('尾羽 {0}', i + 1), g, { params: sphere(0.35, 8), position: [Math.sin((a * Math.PI) / 180) * 0.25, 0.25, 0], rotation: [0, 0, -a], scale: [0.35, 1, 0.2], color: CHICK_WING });
   }
   return g;
 }
@@ -319,7 +320,7 @@ function sheepBody(b: Builder, parent: string | null, at: Vec3) {
   // 两圈交错的毛团围住身体，保留独立零件，方便重新配色和拼装。
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
-    b.add('sphere', `侧面毛团 ${i + 1}`, g, {
+    b.add('sphere', tr('侧面毛团 {0}', i + 1), g, {
       params: sphere(0.34, 20),
       position: [Math.cos(a) * 0.76, 0.03, Math.sin(a) * 0.94],
       scale: [1, 1.1, 1],
@@ -328,7 +329,7 @@ function sheepBody(b: Builder, parent: string | null, at: Vec3) {
   }
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    b.add('sphere', `背上毛团 ${i + 1}`, g, {
+    b.add('sphere', tr('背上毛团 {0}', i + 1), g, {
       params: sphere(0.36, 20),
       position: [Math.cos(a) * 0.49, 0.49, Math.sin(a) * 0.65],
       color: WOOL,
@@ -342,13 +343,13 @@ function sheepHead(b: Builder, parent: string | null, at: Vec3) {
   const g = b.group('小羊头部', parent, at);
   b.add('sphere', '脸', g, { params: sphere(0.7, 24), scale: [0.68, 0.78, 0.55], color: SHEEP_FACE });
   for (const side of [-1, 1] as const) {
-    const label = side < 0 ? '左' : '右';
-    const ear = b.group(`${label}耳朵`, g, [side * 0.57, 0.13, 0], [0, 0, side * 22]);
-    b.add('sphere', `${label}耳`, ear, { params: sphere(0.37, 20), scale: [1, 0.43, 0.48], color: SHEEP_FACE });
-    b.add('sphere', `${label}耳内侧`, ear, { params: sphere(0.25, 20), position: [side * 0.03, 0, 0.13], scale: [1, 0.4, 0.2], color: SHEEP_PINK });
-    b.add('sphere', `${label}眼`, g, { params: sphere(0.095, 20), position: [side * 0.19, 0.1, 0.365], scale: [1, 1.15, 0.65], color: '#292524' });
-    b.add('sphere', `${label}眼高光`, g, { params: sphere(0.026, 16), position: [side * 0.19 - 0.025, 0.135, 0.42], color: '#ffffff' });
-    b.add('sphere', `${label}脸颊`, g, { params: sphere(0.1, 20), position: [side * 0.29, -0.1, 0.3], scale: [1, 0.6, 0.25], color: SHEEP_PINK });
+    const label = side < 0 ? tr('左') : tr('右');
+    const ear = b.group(tr('{0}耳朵', label), g, [side * 0.57, 0.13, 0], [0, 0, side * 22]);
+    b.add('sphere', tr('{0}耳', label), ear, { params: sphere(0.37, 20), scale: [1, 0.43, 0.48], color: SHEEP_FACE });
+    b.add('sphere', tr('{0}耳内侧', label), ear, { params: sphere(0.25, 20), position: [side * 0.03, 0, 0.13], scale: [1, 0.4, 0.2], color: SHEEP_PINK });
+    b.add('sphere', tr('{0}眼', label), g, { params: sphere(0.095, 20), position: [side * 0.19, 0.1, 0.365], scale: [1, 1.15, 0.65], color: '#292524' });
+    b.add('sphere', tr('{0}眼高光', label), g, { params: sphere(0.026, 16), position: [side * 0.19 - 0.025, 0.135, 0.42], color: '#ffffff' });
+    b.add('sphere', tr('{0}脸颊', label), g, { params: sphere(0.1, 20), position: [side * 0.29, -0.1, 0.3], scale: [1, 0.6, 0.25], color: SHEEP_PINK });
   }
   b.add('sphere', '小嘴周围', g, { params: sphere(0.25, 24), position: [0, -0.22, 0.33], scale: [0.95, 0.6, 0.6], color: '#ead5bf' });
   b.add('sphere', '鼻子', g, { params: sphere(0.065, 20), position: [0, -0.16, 0.48], scale: [1, 0.65, 0.6], color: SHEEP_HOOF });
@@ -360,7 +361,7 @@ function sheepHead(b: Builder, parent: string | null, at: Vec3) {
     color: SHEEP_HOOF,
   });
   for (const [i, x] of [-0.3, -0.1, 0.1, 0.3].entries()) {
-    b.add('sphere', `额头卷毛 ${i + 1}`, g, { params: sphere(0.2, 20), position: [x, 0.43 + (Math.abs(x) < 0.2 ? 0.05 : 0), 0.12], color: WOOL });
+    b.add('sphere', tr('额头卷毛 {0}', i + 1), g, { params: sphere(0.2, 20), position: [x, 0.43 + (Math.abs(x) < 0.2 ? 0.05 : 0), 0.12], color: WOOL });
   }
   return g;
 }

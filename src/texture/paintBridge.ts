@@ -34,7 +34,7 @@ export function paintSlotForHit(kind: ObjectKind, hit: Intersection): PaintSlot 
     mi = mesh.geometry.groups.find((g) => offset >= g.start && offset < g.start + g.count)?.materialIndex ?? mi;
   }
   if (kind === 'box') return FACE_NAMES[mi] ?? null;
-  if (kind === 'sphere') return 'surface';
+  if (kind === 'sphere' || kind === 'solid' || kind === 'extrude') return 'surface';
   if (kind === 'cylinder' || kind === 'cone') return mi === 1 ? 'capTop' : mi === 2 ? 'capBottom' : 'surface';
   return null;
 }

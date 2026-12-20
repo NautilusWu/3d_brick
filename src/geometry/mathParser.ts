@@ -1,3 +1,4 @@
+import { tr } from '../i18n/language';
 /**
  * 受限制的数学表达式解析器。
  * 只允许：数字、变量、+ - * / ^、括号、白名单函数和常量。
@@ -71,7 +72,7 @@ type Token =
   | { t: 'eof'; pos: number };
 
 function tokenize(src: string): Token[] {
-  if (src.length > MAX_LENGTH) throw new MathError(`公式太长啦（最多 ${MAX_LENGTH} 个字符）`);
+  if (src.length > MAX_LENGTH) throw new MathError(tr('公式太长啦（最多 {0} 个字符）', MAX_LENGTH));
   const tokens: Token[] = [];
   let i = 0;
   while (i < src.length) {
@@ -93,7 +94,7 @@ function tokenize(src: string): Token[] {
       }
       const text = src.slice(start, i);
       const v = Number(text);
-      if (!Number.isFinite(v)) throw new MathError(`看不懂的数字 “${text}”`, start);
+      if (!Number.isFinite(v)) throw new MathError(tr('看不懂的数字 “{0}”', text), start);
       tokens.push({ t: 'num', v, pos: start });
       continue;
     }
@@ -125,7 +126,7 @@ function tokenize(src: string): Token[] {
       i++;
       continue;
     }
-    throw new MathError(`不认识的符号 “${c}”`, i);
+    throw new MathError(tr('不认识的符号 “{0}”', c), i);
   }
   tokens.push({ t: 'eof', pos: src.length });
   return tokens;
@@ -149,22 +150,22 @@ class Parser {
   private expectOp(v: string) {
     const t = this.next();
     if (t.t !== 'op' || t.v !== v) {
-      throw new MathError(v === ')' ? '括号没有配对，少了 “)”' : `这里应该是 “${v}”`, t.pos);
+      throw new MathError(v === ')' ? tr('括号没有配对，少了 “)”') : tr('这里应该是 “{0}”', v), t.pos);
     }
   }
   private enter() {
-    if (++this.depth > MAX_DEPTH) throw new MathError('公式嵌套太深啦');
+    if (++this.depth > MAX_DEPTH) throw new MathError(tr('公式嵌套太深啦'));
   }
   private leave() {
     this.depth--;
   }
 
   parse(): MathNode {
-    if (this.peek().t === 'eof') throw new MathError('公式是空的');
+    if (this.peek().t === 'eof') throw new MathError(tr('公式是空的'));
     const node = this.expr();
     const t = this.peek();
     if (t.t !== 'eof') {
-      throw new MathError(t.t === 'op' && t.v === ')' ? '多了一个 “)”' : '公式这里有点奇怪', t.pos);
+      throw new MathError(t.t === 'op' && t.v === ')' ? tr('多了一个 “)”') : tr('公式这里有点奇怪'), t.pos);
     }
     return node;
   }
@@ -237,7 +238,7 @@ class Parser {
           if (this.peek().t === 'num' || this.peek().t === 'id') {
             return { type: 'call', name, args: [this.power()] };
           }
-          throw new MathError(`函数 ${name} 后面要加括号，例如 ${name}(t)`, t.pos);
+          throw new MathError(tr('函数 {0} 后面要加括号，例如 {1}(t)', name, name), t.pos);
         }
         this.next();
         const args: MathNode[] = [];
@@ -251,12 +252,12 @@ class Parser {
         this.expectOp(')');
         const [, minA, maxA] = MATH_FUNCTIONS[name];
         if (args.length < minA || args.length > maxA) {
-          throw new MathError(`函数 ${name} 的参数个数不对`, t.pos);
+          throw new MathError(tr('函数 {0} 的参数个数不对', name), t.pos);
         }
         return { type: 'call', name, args };
       }
       if (name in MATH_CONSTANTS) return { type: 'num', value: MATH_CONSTANTS[name] };
-      if (name.length > 20) throw new MathError('变量名太长了', t.pos);
+      if (name.length > 20) throw new MathError(tr('变量名太长了'), t.pos);
       return { type: 'var', name };
     }
     if (t.t === 'op' && t.v === '(') {
@@ -264,8 +265,8 @@ class Parser {
       this.expectOp(')');
       return node;
     }
-    if (t.t === 'eof') throw new MathError('公式还没写完', t.pos);
-    throw new MathError(`这里不应该出现 “${(t as { v: string }).v}”`, t.pos);
+    if (t.t === 'eof') throw new MathError(tr('公式还没写完'), t.pos);
+    throw new MathError(tr('这里不应该出现 “{0}”', (t as { v: string }).v), t.pos);
   }
 }
 
@@ -308,7 +309,7 @@ export function compileNode(node: MathNode): CompiledExpr {
       return (s) => {
         // 只读取自身属性，避免读到 constructor / __proto__ 等原型属性
         const v = Object.prototype.hasOwnProperty.call(s, name) ? s[name] : undefined;
-        if (typeof v !== 'number') throw new MathError(`不认识变量 “${name}”`);
+        if (typeof v !== 'number') throw new MathError(tr('不认识变量 “{0}”', name));
         return v;
       };
     }
@@ -343,7 +344,7 @@ export function compileNode(node: MathNode): CompiledExpr {
       return (s) => fn(...args.map((a) => a(s)));
     }
   }
-  throw new MathError('内部错误');
+  throw new MathError(tr('内部错误'));
 }
 
 export function compileMath(src: string): CompiledExpr {
@@ -366,7 +367,7 @@ export function checkMath(src: string, allowed: string[]): string | null {
     const node = parseMath(src);
     const vars = collectVariables(node);
     for (const v of vars) {
-      if (!allowed.includes(v)) return `不认识变量 “${v}”`;
+      if (!allowed.includes(v)) return tr('不认识变量 “{0}”', v);
     }
     return null;
   } catch (e) {

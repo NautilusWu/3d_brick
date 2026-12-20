@@ -28,6 +28,17 @@ describe('作品图片表', () => {
     expect(normalizeProject(structuredClone(packProject(p)))).toEqual(before);
   });
 
+  it('精简存档中的单张绘画和独立表情也能恢复', async () => {
+    const project = createEmptyProject();
+    project.objects = Array.from({ length: 2000 }, () => createObject('box'));
+    project.objects[0].faces = { front: a };
+    project.objects[1].expressions = [{ id: 'test', name: 'smile', data: b }];
+    const file = projectBlob(project);
+    const back = await importProjectFile(file);
+    expect(back.objects.slice(0, 2)).toEqual(project.objects.slice(0, 2));
+    expect(normalizeProject(structuredClone(packProject(project))).objects[0].faces?.front).toBe(a);
+  });
+
   it('图片去重后再检查文件大小，重复使用同一大图可以正常保存', async () => {
     const p = createEmptyProject();
     const front = 'data:image/png;base64,' + 'A'.repeat(512 * 1024);

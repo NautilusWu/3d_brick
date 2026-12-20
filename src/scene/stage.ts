@@ -30,6 +30,7 @@ export const BACKDROPS: Backdrop[] = [
   { id: 'candy', label: '糖果', emoji: '🍭', sky: '#ffe6f3', ground: '#ffc4de', cell: '#f7a9cc', section: '#ec84b4', light: ['#ffffff', '#ffc4de', 1.1] },
   { id: 'snow', label: '雪地', emoji: '⛄', sky: '#e9f1fa', ground: '#ffffff', cell: '#dbe5f2', section: '#bccbe0', light: ['#ffffff', '#dfe8f5', 1.05] },
   { id: 'sunset', label: '黄昏', emoji: '🌇', sky: '#ffd2a8', ground: '#c98f6b', cell: '#b67b58', section: '#9c6545', light: ['#ffe2c4', '#c98f6b', 1.0] },
+  { id: 'studio', label: '金属摄影棚', emoji: '💡', sky: '#202939', ground: '#202939', cell: '#263347', section: '#34455a', light: ['#f3f6ff', '#596381', .68] },
   { id: 'harbor-dusk', label: '静谧暮色', emoji: '🌆', sky: '#293850', ground: null, cell: '#60788e', section: '#8299ad', hidePlayGrid: true, light: ['#e4edff', '#637482', 1.0] },
   { id: 'night', label: '夜晚', emoji: '🌙', sky: '#1c2350', ground: '#2c3566', cell: '#3c4888', section: '#5463ad', stars: true, light: ['#c9d3ff', '#2c3566', 0.8] },
   { id: 'space', label: '太空', emoji: '🪐', sky: '#05060f', ground: null, cell: '#1d2240', section: '#323b70', stars: true, light: ['#dfe4ff', '#20243d', 0.85] },

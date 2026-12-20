@@ -1,0 +1,116 @@
+.modal.designer {
+  width: min(1040px, 96vw);
+  max-height: 95vh;
+}
+.designer-content {
+  display: grid;
+  grid-template-columns: 1.45fr minmax(310px, 1fr);
+  gap: 22px;
+}
+.draw-tools,
+.design-footer,
+.draw-coords {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.draw-tools {
+  min-height: 34px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.draw-tools b,
+.draw-tools label {
+  margin-right: auto;
+}
+.draw-grid {
+  display: block;
+  width: 100%;
+  background: #fcfdff;
+  border: 1px solid #d2ddf5;
+  border-radius: 14px;
+  cursor: crosshair;
+  touch-action: none;
+  margin-bottom: 8px;
+  user-select: none;
+}
+.draw-grid:focus {
+  outline: 2px solid #d6cdfd;
+}
+.vertex {
+  stroke: white;
+  stroke-width: 2;
+  cursor: grab;
+}
+.vertex:hover {
+  stroke: #ffc68d;
+}
+.midpoint {
+  fill: white;
+  stroke: #6551cf;
+  stroke-width: 1.6;
+  cursor: copy;
+}
+.midpoint:hover {
+  fill: #ffbe6d;
+}
+.design-model {
+  min-width: 0;
+}
+.model-preview {
+  position: relative;
+  height: clamp(180px, 31vh, 320px);
+  background: radial-gradient(ellipse at 52% 48%, #fff, #e6eafb);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.model-preview [role='status'] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 25px;
+  text-align: center;
+  pointer-events: none;
+  font-weight: 700;
+}
+.design-model .name-input {
+  width: 120px;
+}
+.design-model input[type='color'] {
+  border: none;
+  background: none;
+  height: 34px;
+  cursor: pointer;
+}
+.design-model .field-col {
+  gap: 10px;
+  margin-top: 12px;
+}
+.draw-coords b {
+  white-space: nowrap;
+}
+.draw-coords .num-label {
+  min-width: 14px;
+}
+.draw-coords .num-field {
+  min-width: 0;
+}
+.design-footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.design-footer [role='status'] {
+  margin-right: auto;
+  color: #5042a4;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  .designer-content {
+    grid-template-columns: 1fr;
+  }
+}
